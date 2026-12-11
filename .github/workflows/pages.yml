@@ -21,8 +21,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out the site
-        uses: actions/checkout@v4
+      - name: Download the triggering revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" |
+            tar -xz --strip-components=1 --wildcards '*/dist/*'
+          test -f dist/index.html
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload the site
