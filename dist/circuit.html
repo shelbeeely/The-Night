@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Aim a flashlight down a dark road and explore how signs and animal eyes return light."><title>Night Return</title><link rel="stylesheet" href="./style.css"></head>
+<body><header><div class="brand"><span class="mark">◈</span> Night Return</div><a href="#optics">Explore the optics</a></header>
+<main>
+<section class="lab" aria-label="Interactive night road">
+<div class="stage">
+  <div class="view" id="view">
+    <div class="overlay"><span id="viewMode">FOREST ROAD</span><span id="lap">Lap 1 · 0 m</span><span id="speed">0 km/h</span><span id="lampStatus">LOW BEAMS</span></div>
+    <p id="error" hidden>The road could not load. The optics diagrams below are still available.</p>
+  </div>
+  <div class="drive" aria-label="Movement controls">
+    <div class="drive-buttons">
+      <button data-move="left">Left</button><button data-move="right">Right</button>
+      <button data-move="reverse">Brake / reverse</button><button data-move="forward">Accelerate</button>
+    </div>
+    <p>W accelerates · S brakes, then reverses · A/D steer · Lane assist follows bends</p>
+  </div>
+</div>
+<div class="panel">
+  <h2>Field controls</h2>
+  <label for="mode">Travel mode</label>
+  <select id="mode"><option value="drive">Drive</option><option value="walk">Walk</option></select>
+  <label for="source">Light source</label>
+  <select id="source"><option value="low">Car · Low beams</option><option value="high">Car · High beams</option><option value="flash" hidden>Handheld flashlight</option></select>
+  <div class="switches"><button id="lamp" aria-pressed="true">Lights on</button><button id="reset">Reset position</button></div>
+  <div id="flashlightControls" hidden>
+    <label for="offset">Flashlight offset <output id="meters">0.08 m</output></label>
+    <input id="offset" type="range" min="0" max="3" value=".08" step=".02">
+    <p>Tap or drag in the road view to aim.</p>
+  </div>
+  <label for="materialMethod">Sign, tape &amp; eyeshine material</label>
+  <select id="materialMethod"><option value="3">Retro GGX</option><option value="2">View-biased normal</option><option value="1">Masked emission</option><option value="0">Photometry reference</option></select>
+  <label><input id="rainbow" type="checkbox" style="width:auto"> Grazing-angle sheen on signs and tape</label>
+  <p id="materialNote"></p>
+  <h3>Inspect target</h3>
+  <div class="targets"><button data-target="stop" aria-pressed="true">STOP sign</button><button data-target="deer" aria-pressed="false">Deer crossing</button><button data-target="eyes" aria-pressed="false">Deer eyes</button><button data-target="vest" aria-pressed="false">Worker · reflective</button><button data-target="fabric" aria-pressed="false">Worker · plain</button></div>
+  <dl class="telemetry">
+    <div><dt>Distance</dt><dd><output id="distance">—</output></dd></div>
+    <div><dt>Observation angle</dt><dd><output id="angle">—</output></dd></div>
+    <div><dt>Target illuminance</dt><dd><output id="lux">—</output></dd></div>
+  </dl>
+  <label for="quality">Rendering budget</label>
+  <select id="quality"><option value="auto">Balanced · 30 fps target</option><option value="battery">Battery · 30 fps target</option><option value="detail">Detail · Up to 60 fps</option></select>
+  <output id="performance" class="performance">Paused at rest</output>
+</div></section>
+<section id="optics"><div class="section-title"><h2>Follow the return path</h2><p>Enlarged views of the optics you see on the road.</p></div><div class="cards">
+<article><canvas data-diagram="cube" role="img" aria-label="Incoming ray bouncing off three perpendicular faces and returning parallel to its incoming path"></canvas><div><p class="kicker">STOP SIGN</p><h3>Corner cube</h3><p>Three perpendicular faces reflect the ray in sequence. Each flips one component of its direction, sending it back parallel to the incoming ray and in the opposite direction.</p></div></article>
+<article><canvas data-diagram="bead" role="img" aria-label="Glass bead focuses incoming rays on a reflective backing which sends them back out of the bead"></canvas><div><p class="kicker">DEER CROSSING SIGN</p><h3>Glass bead</h3><p>The glass bends incoming light toward a reflective layer behind the bead. On its way out, the bead bends the reflected light back toward the source.</p></div></article>
+<article><canvas data-diagram="eye" role="img" aria-label="Eye cross section showing light entering the lens and returning from the tapetum behind the retina"></canvas><div><p class="kicker">DEER EYES</p><h3>Tapetum lucidum</h3><p>A reflective layer behind the retina sends light back through it, helping the deer see in dim conditions. Some of that returning light leaves through the pupil as eyeshine.</p></div></article>
+</div><footer><h3>Model and sources</h3><p>Photographic assets from Poly Haven (CC0) · <a href="https://polyhaven.com/a/asphalt_04">Asphalt 04</a> · <a href="https://polyhaven.com/a/moonless_golf">Moonless Golf</a></p><p>Sign returns use tabulated initial minimum coefficients for DG³ white and red prismatic sheeting and 3200 yellow glass-bead sheeting. The demo interpolates between published angles and estimates the return outside that range. The white edge paint and yellow dashes use an approximate glass-bead response around the FHWA 30-meter measurement geometry. Headlamp patterns, deer eyeshine, and display exposure are approximations. Two roadside workers wear garments with the same diffuse colors. The left vest adds silver reflective tape, modeled from a single 3M 8910 reference point with an estimated angular falloff. Visibility rays check trunks and roadside posts between the lamps and target centers. The sign lux readout sums direct illumination from the active lights at the sign center, accounting for lamp distance, entrance angle, and trunk occlusion.</p><p><a href="https://vink.no/media/import/NO_3M_Diamond_Grade_4000_Serie_Brosjyre.pdf">DG³ prismatic data</a> · <a href="https://www.ironhorsesafety.com/fabric/images/pdf/8910.pdf">8910 silver fabric data</a> · <a href="https://multimedia.3m.com/mws/media/902497O/3m-engineer-grade-reflective-sheering-series-3200.pdf">3200 glass-bead data</a> · <a href="https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/mutcd11thedition.pdf#page=579">FHWA pavement markings</a> · <a href="https://www.iihs.org/ratings/about-our-tests/headlights">IIHS headlight testing</a></p></footer></section></main><script src="./diagrams.js" defer></script><script type="module" src="./scene.mjs"></script></body></html>

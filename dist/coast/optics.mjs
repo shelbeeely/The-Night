@@ -1,0 +1,51 @@
+import * as T from 'three/webgpu';
+import {float, vec3, positionWorld, normalWorld, cameraPosition, texture, smoothstep} from 'three/tsl';
+import {course} from './course.mjs';
+import {physical,standingWater} from './materials.mjs';
+
+import {lamps,lampLux} from './headlamps.mjs';
+import {surfaceWater,snowPack} from './rain.mjs';
+
+// Sign sheeting, painted beads and raised prisms have independent angular lobes.
+function film(base,width,gain,kind="sign"){
+  const m=physical(0xffffff,.58),V=cameraPosition.sub(positionWorld).normalize();
+  let sum=float(0);
+  for(let i=0;i<lamps.length;i++){
+    const delta=lamps[i].sub(positionWorld),L=delta.normalize();
+    const illuminance=lampLux(positionWorld,i);
+    const separation=L.sub(V).length();
+    const ret=separation.div(width).pow(2).add(1).pow(-1.5);
+    const entrance=normalWorld.dot(L).max(0).pow(kind==="paint"?.38:1);
+    sum=sum.add(illuminance.mul(ret,entrance,gain));
+  }
+  const waterLoss=kind==='paint'
+    ?float(1).sub(surfaceWater.mul(.40)).mul(float(1).sub(standingWater().mul(.92)))
+    :float(1).sub(surfaceWater.mul(kind==='marker'?.08:.14));
+  m.colorNode=base;m.emissiveNode=base.mul(sum,waterLoss,float(1).sub(snowPack.mul(kind==='sign'?0:.88)));
+  return m;
+}
+export function beadPaint(){return film(vec3(.72,.66,.43),.061,.145,"paint");}
+export function addSigns(scene){
+  for(const [s,title,sub] of [[146,'ALDER INLET','PUBLIC DOCK'],[230,'FOREST LOOP','NORTH SHORE'],[408,'TIDE FLATS','HARBOR ROAD']]){
+    const c=document.createElement('canvas');c.width=512;c.height=256;
+    const g=c.getContext('2d');g.fillStyle='#12583d';g.fillRect(0,0,512,256);g.strokeStyle='#e3ece0';g.lineWidth=10;g.strokeRect(10,10,492,236);
+    g.fillStyle='#eff6e9';g.textAlign='center';g.font='bold 62px sans-serif';g.fillText(title,256,108);g.font='42px sans-serif';g.fillText(sub,256,185);
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+    const p=course(s,5.1),sign=new T.Mesh(new T.PlaneGeometry(2.5,1.25),film(texture(map).rgb,.023,1.15));
+    sign.position.set(p.x,2.35,p.z);
+    sign.rotation.y=-p.yaw;
+    const backing=new T.Mesh(new T.BoxGeometry(2.53,1.28,.038),physical(0x758084,.39));
+    sign.add(backing);backing.position.z=-.024;
+    const hardware=physical(0xbdc3bd,.32);
+    const fastener=new T.CylinderGeometry(.034,.034,.018,6);
+    for(const x of [-1.08,1.08])for(const y of [-.45,.45]){
+      const bolt=new T.Mesh(fastener,hardware);bolt.rotation.x=Math.PI/2;
+      bolt.position.set(x,y,.009);sign.add(bolt);
+    }
+    const pole=new T.Mesh(new T.BoxGeometry(.10,2.35,.10),physical(0x747b7a));
+    pole.position.set(p.x-.09*Math.sin(-p.yaw),1.17,p.z-.09*Math.cos(p.yaw));
+    scene.add(sign,pole);
+  }
+}
+
+export function raisedReflector(){return film(vec3(1,.79,.32),.052,.88,'marker');}

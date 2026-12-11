@@ -1,0 +1,12 @@
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#080d15;color:#dae5ec;font:16px/1.45 system-ui,sans-serif}header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px clamp(12px,3vw,48px);flex-wrap:wrap}header i,a{color:#99e1e3}nav,#controls{display:flex;gap:12px;flex-wrap:wrap}main{height:calc(100svh - 146px);min-height:330px;position:relative;background:radial-gradient(at 25% 70%,#152f41,#090d18 70%);overflow:hidden}canvas{width:100%;height:100%;display:block}#status{position:absolute;left:6%;top:30%;max-width:36ch;padding:12px}h1{font:normal clamp(2.6rem,8vw,6rem)/1 Georgia;margin:0}#hud{position:absolute;left:12px;bottom:10px;background:#07131bcc;padding:6px 10px;border-radius:4px;font:14px monospace;z-index:1}button{border:1px solid #49606b;background:#17242f;color:inherit;border-radius:6px;padding:10px 13px;touch-action:none}.lil-gui.root{position:absolute;top:8px;right:8px}small{color:#9bb0bd}@media(max-width:650px){main{height:65svh}footer{gap:5px}#controls{gap:5px}button{padding:8px}}
+
+#pads{position:absolute;inset:auto 0 25px;display:flex;justify-content:space-between;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));pointer-events:none;user-select:none;-webkit-user-select:none}
+#pads[hidden]{display:none}
+.stick{--size:clamp(90px,17vmin,132px);position:relative;width:var(--size);height:var(--size);display:grid;place-items:center;border-radius:50%;border:1px solid #c3e6eb70;background:radial-gradient(circle,#131d2773 35%,#17232b99 36%,#111b2480 67%);pointer-events:auto;touch-action:none;cursor:grab}
+.stick.active{border-color:#b3f2f3;cursor:grabbing}
+.knob{width:38%;height:38%;border-radius:50%;border:1px solid #d2e9edbb;background:#81959fa6;box-shadow:0 2px 8px #0006;pointer-events:none}
+.legend{position:absolute;top:100%;font:600 13px/1.6 system-ui;color:#e0e9ee;text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none}
+#hud{bottom:auto;top:8px;left:8px;max-width:44%;pointer-events:none}
+@media(max-height:520px) and (orientation:landscape){header,footer{padding:4px 12px}main{height:calc(100svh - 82px);min-height:0}button{padding:5px 10px}}
+
+#reference{font:inherit;color:inherit;background:#17232d;border:1px solid #435864;border-radius:.3rem;padding:.45rem .6rem}

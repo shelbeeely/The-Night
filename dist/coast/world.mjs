@@ -1,0 +1,177 @@
+import {asphaltHeight} from './road-surface.mjs';
+import {lightSurface} from './headlamps.mjs';
+import {addRoadLight,followRoadLights,harborFog} from './streetlights.mjs';
+import {wetSurface,impactSlope} from './rain.mjs';
+import {beadPaint,addSigns,raisedReflector} from './optics.mjs';
+import * as T from 'three/webgpu';
+import { materialColor,materialRoughness,normalWorld,cameraViewMatrix,uniform, positionWorld, cameraPosition, normalize, dot, float, color, mix, vec3, fog, exp } from 'three/tsl';
+import { course, LENGTH } from './course.mjs';
+import { wetRoad, physical } from './materials.mjs';
+
+function ribbon(inner,outer,y,material) {
+  const vertices=[],indices=[],steps=510;
+  const crowned=material.userData.rainSurface==='road',strips=crowned?24:1;
+  for(let i=0;i<=steps;i++){
+    for(let j=0;j<=strips;j++){
+      const p=course(i*LENGTH/steps,inner+(outer-inner)*j/strips);
+      vertices.push(p.x,y+(crowned?asphaltHeight(p.x,p.z):0),p.z);
+      if(i<steps&&j<strips){
+        const a=i*(strips+1)+j,b=a+strips+1;
+        indices.push(a,a+1,b,a+1,b+1,b);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();
+  const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;return mesh;
+}
+const box=new T.BoxGeometry(1,1,1);
+function scatter(scene,g,m,poses,shadows=true){
+  const mesh=new T.InstancedMesh(g,m,poses.length),dummy=new T.Object3D();
+  poses.forEach(([x,y,z,sx,sy,sz,yaw=0,roll=0],i)=>{
+    dummy.position.set(x,y,z);dummy.rotation.set(0,yaw,roll,'YXZ');dummy.scale.set(sx,sy,sz);
+    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+  });
+  mesh.castShadow=shadows;mesh.receiveShadow=true;scene.add(mesh);return mesh;
+}
+function luminous(hex,intensity){
+  const m=physical(hex,.32);m.emissive.set(hex);m.emissiveIntensity=intensity;return m;
+}
+// Seven overlapping whorls give each spruce an irregular, drooping outline.
+function spruce(){
+  const vertices=[];
+  for(let tier=0;tier<7;tier++){
+    const base=.16+tier*.112, radius=.24*(1-tier/8);
+    for(let branch=0;branch<13;branch++){
+      const angle=branch*2*Math.PI/13+tier*2.4;
+      const r=radius*(.79+.21*Math.sin(5*branch+tier));
+      vertices.push(0,base+.19,0,
+        r*Math.cos(angle-.22),base+.04,r*Math.sin(angle-.22),
+        r*Math.cos(angle),base-.04,r*Math.sin(angle),
+        0,base+.19,0,r*Math.cos(angle),base-.04,r*Math.sin(angle),
+        r*Math.cos(angle+.24),base+.045,r*Math.sin(angle+.24));
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();return geometry;
+}
+export function boulevard(scene){
+  const haze=uniform(.021),roadLights=[];
+  scene.fogNode=harborFog(haze);
+  scene.add(ribbon(-4.7,4.7,0,wetRoad(scene)),ribbon(-8,-4.7,.06,physical(0x49474a,.64,'mineral')),ribbon(4.7,9,.06,physical(0x454344,.64,'mineral')));
+  const land=new T.Mesh(new T.PlaneGeometry(165,300),physical(0x272e28,.64,'mineral'));land.rotation.x=-Math.PI/2;land.position.set(46,-.16,0);land.receiveShadow=true;scene.add(land);
+  const sea=new T.Mesh(new T.PlaneGeometry(850,950,120,80),physical(0x102d38,.17,'water'));
+  const waves=impactSlope(positionWorld.xz);
+  sea.material.clearcoat=1;
+  sea.material.clearcoatRoughness=.12;
+  sea.material.clearcoatNormalNode=vec3(waves.x,1,waves.y).normalize().transformDirection(cameraViewMatrix);
+  const a=sea.geometry.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i);a.setZ(i,.19*Math.sin(x*.8+y*.18)+.12*Math.sin(y*.9));}
+  sea.geometry.computeVertexNormals();sea.rotation.x=-Math.PI/2;sea.position.set(-461,-.5,0);scene.add(sea);
+  const roofing=[],battens=[],balcony=[],rails=[],sills=[],shutters=[],poles=[],arms=[],hoods=[],bulbs=[],trunks=[],crowns=[],dashes=[],facades=[],windows=[],cyan=[],rose=[],posts=[];
+  function plant(x,z,h,angle){
+    trunks.push([x,h*.48,z,h*.025,h*.96,h*.025]);
+    crowns.push([x,0,z,h,h,h,angle]);
+  }
+  // Inland tree line and small groves frame the reverse leg of the loop.
+  for(let i=0;i<132;i++){
+    const x=76+13*(1+Math.sin(i*71.6)),z=-122+(i%76)*3.3+3*Math.cos(i*22);
+    plant(x,z,8+7*(.5+.5*Math.sin(i*17.1)),i*1.73);
+  }
+  for(let i=0;i<120;i++){
+    const p=course(i*LENGTH/120);
+    dashes.push([p.x,.009+asphaltHeight(p.x,p.z),p.z,.12,.012,1.55,-p.yaw]);
+  }
+  for(let i=0;i<20;i++){
+    const s=i*LENGTH/20,p=course(s,-6.1),b=course(s,-4.65),tree=course(s+5.3,-7.55);
+    const target=course(s,-2.15);
+    poles.push([p.x,3.32,p.z,.14,6.64,.14]);
+    arms.push([(p.x+b.x)/2,6.64,(p.z+b.z)/2,1.6,.10,.12,-p.yaw]);
+    hoods.push([b.x,6.56,b.z,.65,.18,.38,-p.yaw]);
+    bulbs.push([b.x,6.452,b.z,.51,.045,.28,-p.yaw]);
+    roadLights.push(addRoadLight(scene,b.x,b.z,target.x,target.z));
+    if(i%5!==1)plant(tree.x,tree.z,7+2.7*Math.sin(i*3.5),i*2.3);
+    const marker=course(s+8,4.94);posts.push([marker.x,.48,marker.z,.12,.9,.14]);
+  }
+  for(let i=0;i<13;i++){
+    const z=-83+i*13,x=i%2?18:22,h=4.7+3*(.5+.5*Math.sin(i*7));
+    for(const side of [-1,1]){
+      roofing.push([x+side*2.7,h+.92,z,5.95,.19,10.85,0,-side*.34]);
+    }
+    for(let j=-9;j<=9;j++)battens.push([x-5.035,h/2,z+j*.52,.08,h,.05]);
+    facades.push([x,h/2,z,10,h,10]);
+    for(let j=-1;j<=1;j++)windows.push([x-5.02,2,z+j*2.5,.07,1.65,1.75]);
+    // Balcony slabs and narrow balusters break up the silhouette under raking light.
+    balcony.push([x-5.6,h*.59,z,1.24,.16,9.4]);
+    rails.push([x-6.14,h*.59+.85,z,.055,.055,9.2]);
+    for(let j=-5;j<=5;j++)rails.push([x-6.14,h*.59+.42,z+j*.87,.045,.84,.045]);
+    for(let j=-1;j<=1;j++){
+      sills.push([x-5.15,1.1,z+j*2.5,.32,.12,2]);
+      shutters.push([x-5.09,2,z+j*2.5,.075,1.65,.075]);
+    }
+    const neon=i%2?cyan:rose;if(i%4===0 || i===5)neon.push([x-5.12,h-.45,z,.12,.16,9.7]);
+    if(i%3===0){const light=new T.PointLight(i%2?0xeeb678:0x88bfbc,110,26,2);light.position.set(x-6,3,z);scene.add(light);}
+  }
+  scatter(scene,box,beadPaint(),dashes,false);scatter(scene,box,physical(0x58636b),poles);
+  scatter(scene,box,physical(0x50565a),arms);scatter(scene,box,physical(0x343b40),hoods);
+  scatter(scene,box,luminous(0xffddb4,8),bulbs);
+  scatter(scene,new T.CylinderGeometry(.65,1,1,9),physical(0x51463b,.64,'timber'),trunks);
+  const needles=physical(0x293e34,.83,'foliage');needles.side=T.DoubleSide;
+  scatter(scene,spruce(),needles,crowns);
+  scatter(scene,box,physical(0x434b4c,.33),roofing);
+  scatter(scene,box,physical(0x694e3f,.64,'timber'),battens);
+  // A working dock reaches west across the tide line. Piles and stacked
+  // basalt break up the shoreline silhouette against the open water.
+  const piles=[],planks=[],rocks=[];
+  for(let i=0;i<62;i++)planks.push([-24-i*.48,.14,-39,.46,.24,3.2]);
+  for(let i=0;i<7;i++)for(const side of [-1,1])piles.push([-24-i*4.6,-.48,-39+side*1.45,.28,2.7,.28]);
+  scatter(scene,box,physical(0x584a3d,.64,'timber'),planks);
+  scatter(scene,new T.CylinderGeometry(.8,1,1,8),physical(0x393731,.64,'timber'),piles);
+  for(let i=0;i<64;i++)rocks.push([-36-2*Math.cos(i*2.3),-.45,-113+i*3.55,1.7+.7*Math.sin(i),1.25,2.45,i*1.7]);
+  for(const [x,z,h] of [[-78,-95,9],[-120,-124,15],[-106,54,7]])rocks.push([x,-1,z,h*.7,h,h*.9,x]);
+  scatter(scene,new T.IcosahedronGeometry(1,0),physical(0x3c4343,.64,'mineral'),rocks);
+  scatter(scene,box,physical(0x6c6d71,.64,'mineral'),balcony);scatter(scene,box,physical(0x88877f,.32),rails);
+  scatter(scene,box,physical(0x757274),sills);scatter(scene,box,physical(0x29272a),shutters);
+  scatter(scene,box,physical(0x785a47,.64,'timber'),facades);scatter(scene,box,luminous(0xebae78,.75),windows);
+  scatter(scene,box,luminous(0x82c9be,3),cyan);scatter(scene,box,luminous(0xf8aa64,3),rose);scatter(scene,box,physical(0xd3d0ad),posts);
+  const roadsideRails=[],railPosts=[],caps=[];
+  for(const offset of [-7.8,8.1]){
+    for(let i=0;i<80;i++){
+      const p=course(LENGTH*i/80,offset),q=course(LENGTH*(i+1)/80,offset);
+      const dx=q.x-p.x,dz=q.z-p.z;
+      roadsideRails.push([(p.x+q.x)/2,.63,(p.z+q.z)/2,.22,.33,Math.hypot(dx,dz),Math.atan2(dx,dz)]);
+      railPosts.push([p.x,.4,p.z,.22,.8,.22]);
+    }
+  }
+  for(const distance of [126,152,178]){
+    const p=course(distance,-7.8);
+    caps.push([p.x,.65,p.z,.25,.37,.9,-p.yaw]);
+  }
+  scatter(scene,box,physical(0x7f8884,.34),caps);
+  scatter(scene,box,physical(0x665748,.64,'timber'),roadsideRails);
+  scatter(scene,box,physical(0x51483e,.64,'timber'),railPosts);
+  const markerBodies=[],markerFaces=[];
+  for(const distance of [124,132,140,150,160,170]){
+    const p=course(distance,0),face=course(distance-.105,0);
+    const ground=asphaltHeight(p.x,p.z);
+    markerBodies.push([p.x,ground+.034,p.z,.15,.064,.20,-p.yaw]);
+    markerFaces.push([face.x,ground+.047,face.z,.118,.029,.013,-p.yaw]);
+  }
+  scatter(scene,box,physical(0x353637,.62),markerBodies);
+  scatter(scene,box,raisedReflector(),markerFaces);
+  addSigns(scene);
+  // Apply after construction so textured sign faces, instanced props and emissive
+  // fixtures keep their own base channels underneath the weather layer.
+  const seen=new Set();
+  scene.traverse(object=>{
+    if(!object.isMesh)return;
+    const materials=Array.isArray(object.material)?object.material:[object.material];
+    for(const m of materials){
+      if(!m.isMeshPhysicalNodeMaterial || seen.has(m))continue;
+      seen.add(m);
+      if(!['water','road'].includes(m.userData.rainSurface))wetSurface(m);
+      lightSurface(m,positionWorld,normalWorld,cameraPosition.sub(positionWorld).normalize(),
+        m.colorNode||materialColor,m.roughnessNode||materialRoughness);
+    }
+  });
+  return {density:haze,updateStreetlights:followRoadLights(roadLights)};
+}

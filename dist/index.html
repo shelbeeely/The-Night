@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night Return · Alder Inlet</title><link rel="stylesheet" href="./coast/style.css">
+<script type="importmap">{"imports":{"three":"./coast/vendor/build/three.webgpu.min.js","three/webgpu":"./coast/vendor/build/three.webgpu.min.js","three/tsl":"./coast/vendor/build/three.tsl.min.js","three/addons/":"./coast/vendor/addons/"}}</script></head><body>
+<header><strong>Night Return <i>/</i> Alder Inlet</strong><nav><a href="circuit.html">Optics circuit</a><a href="coastal-starter.zip" download>Starter ZIP</a></nav></header>
+<main id="stage"><section id="status" role="status"><h1>Alder Inlet</h1><p>Washington coast · Starting WebGPU…</p></section><aside id="hud" hidden></aside>
+<div id="pads" hidden>
+  <div class="stick" id="left-stick" data-axis="x"><span class="knob"></span><span class="legend">Steer</span></div>
+  <div class="stick" id="right-stick" data-axis="y"><span class="knob"></span><span class="legend">Gas / brake</span></div>
+</div></main>
+<footer><div id="controls" inert><button id="travel">Walk</button><button id="reset">Reset bend</button><select id="reference" aria-label="Compare reference bend weather"><option value="">Reference bend</option><option value="Clear">Clear</option><option value="Rain">Drizzle</option><option value="Storm">Storm</option></select></div><small>WASD to drive · E to walk</small></footer>
+<script type="module" src="./coast/main.mjs"></script></body></html>

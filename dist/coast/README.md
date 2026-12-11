@@ -1,0 +1,57 @@
+# Alder Inlet
+
+Extract the ZIP, run `python3 -m http.server 8000` in the directory with index.html, and open localhost:8000. Phone access requires HTTPS. Three.js r180, lil-gui, shader add-ons and the optional asset decoders are included. WebGPU adapter creation must succeed. The scene stops if the device is lost.
+
+## Explore
+
+Drive the 447 m loop around a fictional Washington coast inlet. On touchscreens, the left stick steers and the right stick controls acceleration, braking and reverse. On foot, move with the left stick and aim the flashlight with the right. On a keyboard hold W to accelerate. A/D steer the four-wheel Ammo.js raycast vehicle with lane assist, S brakes and reverses. E switches to walking, F operates the lights, and R resets the approach to the first bend. On foot, WASD moves relative to the view and the arrow keys look around. Open Lighting lab to edit the moon, puddles, fog, bloom and exposure.
+
+## Rendering guide
+
+| Module | Responsibility |
+| --- | --- |
+| main.mjs | WebGPU device lifecycle, resize budget, lights, PMREM capture and debug controls |
+| pipeline.mjs | HDR color, view normals and depth, half-resolution GTAO, selective bloom, FXAA and AgX output |
+| sky.mjs | Twilight gradient, angular star cells, lunar disc and analytic halo |
+| materials.mjs | Three noise scales define puddle basins. A grain term, roughness and clearcoat distinguish the dry aggregate from water. A low-resolution planar capture adds reflected buildings and fixtures |
+| world.mjs | Instanced spruce trees, cedar-sided harbor buildings, dock timbers, basalt sea stacks, shoreline and exponential height-dependent haze |
+| optics.mjs | Textured traffic signs and painted lane stripes with separate light-source and observer vectors |
+| course.mjs | Closed route geometry and view-relative walking |
+| vehicle.mjs | Bullet rigid chassis, four suspension rays, speed-sensitive steering, rear-wheel drive, four-wheel brakes and static verge colliders. Simulation steps at 60 Hz independently of display cadence |
+| loaders.mjs | KTX2 transcoding and meshopt-compressed glTF loading |
+
+The moon starts at 0.095 lux. Hemisphere fill is an artistic approximation to ambient bounce. All 20 shielded streetlights use broad 1,250 cd spot beams aimed toward the pavement and the headlights sample the shared asymmetric candela chart per lamp, with inverse-square decay and finite influence distances. These example values and beam shapes are editable. AgX compresses the HDR highlights after bloom. The sky and lunar halo approximate scattering analytically. Puddle reflections assume a flat road. Reflective film uses an angular lobe with illustrative widths and gains. The walkthrough is constrained to the road and shoulders.
+
+For a replacement asset, call `const {gltf}=assetLoaders(renderer)` after renderer initialization, then `scene.add((await gltf.loadAsync('./assets/hotel.glb')).scene)`. Keep new assets on the same origin. Procedural geometry and materials work without any replacement assets.
+
+The internal resolution is capped at 900,000 pixels, with one shadow-casting moon, instanced repeated geometry and reduced-resolution AO and planar reflections. The frame-rate readout reports achieved cadence. Pixel 10 frame time and sustained thermal performance require measurement on a physical handset.
+
+The bundled Ammo.js WebAssembly build comes from the Three.js r180 examples distribution. Its upstream project is https://github.com/kripken/ammo.js/. Walking parks the vehicle and Drive returns to that position. The ground and verge rails have physics colliders. Buildings, foliage and the dock are scenery. Suspension and grip are tuned for this demo.
+
+## Rain
+
+The Seattle-inspired default uses fine, slow-falling drizzle, a low cloud deck and small impact rings. Drops show most clearly around lights. Raising intensity lengthens the streaks and increases their fall speed and ripple amplitude.
+
+Lighting lab → Rain intensity adjusts the airborne streak count, surface beading and puddle impacts. Walk up to a green sign with the flashlight on to inspect the clearcoat highlights. Vertical faces have pinned beads and intermittent sliding drops. In puddles, expanding impact rings perturb the clearcoat normal and the planar reflection lookup. The existing Puddle coverage control adjusts the water footprint independently.
+
+The effects in `rain.mjs` use a shared instanced precipitation draw for precipitation and procedural surface shaders. The camera frustum determines where particles are recycled. Active particles fall in world space. The headlamp beam and nearby streetlight beams modulate streak visibility. Droplet geometry and impact timing are visual approximations rather than a fluid simulation. Shader derivatives fade subpixel detail at a distance.
+
+Rain wets each solid scenery material. Timber, mineral, foliage and sealed surfaces have separate darkening, roughness and clearcoat settings. Smooth finishes also carry close-range beads. Surface orientation approximates exposure and runoff. The model does not trace overhead shelter. Switching off rain stops impacts immediately, while the accumulated wet film dries with a 52-second time constant. Puddle coverage remains independently adjustable.
+
+Coastal fog adjusts the density of slowly drifting, ground-hugging harbor fog independently of rain. Streetlight scattering uses a local approximation around the four nearest fixtures. The road surface receives direct lighting from all twenty fixtures.
+
+## Weather controls
+
+Open Lighting lab → Weather to choose Clear, Rain, Storm or Snow. Seattle drizzle is the initial Rain setting. Storm drives the same particle pool harder and adds directional lightning, denser fog and thunder delayed by strike distance. Enable Weather audio to hear it. Lightning flashes have a separate switch and start disabled when the browser requests reduced motion.
+
+Snow begins calm, builds over six seconds, blows for fifteen and eases over eight, following a twelve-second calm interval. The snowpack builds independently and melts after changing weather. The road, shoulders, rocks, roofs and foliage shade the settled snow in their existing materials. Wet puddles retain the existing short-lived procedural impact rings.
+
+The shared precipitation pool caps at 2,600 instances. Density changes the active instance count. Ambient lighting updates on mode changes and meaningful changes to the snow envelope. The weather gain bus layers crossfaded noise loops with scheduled low-frequency thunder.
+
+## Reference bend
+
+Use the Reference bend menu under the canvas to restart the same approach in Clear, Drizzle, or Storm with the headlights on, AgX exposure set to 1.16, and preset surface water. Look for the green sign, raised amber markers and the broken center stripe. The paint response falls sharply where the drainage channel floods it. The elevated marker face retains a separate angular response. The light profiles move with the suspension and share the same lookup in surface lighting, retroreflection and precipitation.
+
+The candela chart is the simulator's idealized low-beam profile. Its contrast and cutoff approximate a low beam. It has yet to be calibrated against measurements from a real vehicle. The small road crown and ruts are visual geometry over the existing flat collision plane, and puddle reflections use the existing planar approximation. Windshield droplets refract the rendered scene in driving mode. Use Lighting lab → Wipers to switch the sweep on or off. Walking clears the windshield pass.
+
+The mobile rendering cap remains 900,000 internal pixels. Visual comparisons and sustained profiling require a WebGPU device. The reference menu makes the starting geometry, beam state and exposure repeatable while weather particles and lightning remain dynamic.
