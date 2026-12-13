@@ -1,9 +1,9 @@
 // Pixel counts refer to the internal drawing buffer, before display scaling.
 export const targetFps=30;
 export const graphicsProfiles={
-  pixel:{label:'Pixel 10',pixels:900000,dpr:1.5,aoScale:.45,aoSamples:10,reflection:.28,particles:2000},
-  balanced:{label:'RTX 3060',pixels:2073600,dpr:1.75,aoScale:.5,aoSamples:16,reflection:.35,particles:2800},
-  high:{label:'RTX 5070',pixels:3686400,dpr:2,aoScale:.65,aoSamples:24,reflection:.45,particles:3600}
+  pixel:{label:'Pixel 10',pixels:900000,dpr:1.5,aoScale:.45,aoSamples:10,reflection:.28,particles:2000,textureSize:1024,meshDetail:0},
+  balanced:{label:'RTX 3060',pixels:2073600,dpr:1.75,aoScale:.5,aoSamples:16,reflection:.35,particles:2800,textureSize:2048,meshDetail:1},
+  high:{label:'RTX 5070',pixels:3686400,dpr:2,aoScale:.65,aoSamples:24,reflection:.45,particles:3600,textureSize:2048,meshDetail:2}
 };
 
 export function graphicsProfile(choice,handheld){

@@ -36,8 +36,8 @@ export function parkedCar(){
   block(-.88,.045,-.19,.025,.05,.15,courtesy);
   block(.88,.045,-.19,.025,.05,.15,courtesy);
   for(const x of [-.66,.66])block(x,.08,2.012,.32,.095,.028,red);
-  const tire=new T.CylinderGeometry(.33,.33,.20,20).rotateZ(Math.PI/2);
-  const rim=new T.CylinderGeometry(.18,.18,.204,16).rotateZ(Math.PI/2);
+  const tire=new T.CylinderGeometry(.33,.33,.20,32).rotateZ(Math.PI/2);
+  const rim=new T.CylinderGeometry(.18,.18,.204,24).rotateZ(Math.PI/2);
   for(const x of [-.82,.82])for(const z of [-1.32,1.32]){
     for(const [geometry,material] of [[tire,rubber],[rim,metal]]){
       const mesh=new T.Mesh(geometry,material);

@@ -76,3 +76,13 @@ Adaptive resolution lowers the linear scale after sustained slow frames, down to
 Choose **Performance** and **Record drive** after the scene warms up, then drive the route. For comparable results, use the same profile, weather and route and record at least one full lap with the tab visible. Stop recording to see average FPS, the 95th-percentile frame interval and the share of frames that missed the 30 FPS budget by more than 1 ms. The capture stops at three minutes, when the tab is hidden, or when rendering stops.
 
 **Download results** saves a local JSON report with additional frame interval percentiles and a timeline of weather, travel mode and drawing-buffer changes. Frame intervals measure browser animation cadence during rendering. They do not measure GPU command duration.
+
+## Photographic materials and geometry
+
+The source images are CC0 from Poly Haven. Alder Inlet ships WebP albedo and OpenGL normal maps resized from the 2K downloads. Color maps use sRGB and normal maps use linear sampling. Road water, snow, ripples and retroreflection retain their existing simulation.
+
+- Asphalt aggregate. https://polyhaven.com/a/asphalt_04
+- Weathered dock and facade timber. https://polyhaven.com/a/wood_planks_grey
+- Cracked shoreline rock. https://polyhaven.com/a/rock_boulder_cracked
+
+Pixel 10 loads six 1K maps (about 1 MB transferred). Both RTX profiles load six 2K maps (about 4.6 MB transferred) and use beveled dock planks. The RTX 5070 profile also increases spruce branch and shoreline rock tessellation above the RTX 3060 profile. Changing profiles swaps the texture resolution and mesh detail in place. Road collision geometry and the 30 FPS adaptive-resolution target are shared across profiles.

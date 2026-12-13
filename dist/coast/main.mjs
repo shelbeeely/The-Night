@@ -9,6 +9,7 @@ import {uniform} from 'three/tsl';
 import {makeVehicle,trackPosition} from './vehicle.mjs';
 import {attachStick} from './sticks.mjs';
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
+import {surfaceTextures} from './surface-textures.mjs';
 import {boulevard} from './world.mjs';
 import {coverage} from './materials.mjs';
 import {makeSky,skyFlash,cloudAmount} from './sky.mjs';
@@ -58,7 +59,8 @@ async function start(){
   const pmrem=new T.PMREMGenerator(renderer);let env;
   function bake(){const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
   bake();scene.environmentIntensity=.55;
-  const {dockSign,density,updateStreetlights,setReflectionScale}=boulevard(scene);
+  const surfaces=surfaceTextures(renderer);
+  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail}=boulevard(scene,surfaces.maps);
   sky.material.fog=true;
   const weather=new Weather(),audio=weatherAudio();
   const lightning=new T.DirectionalLight(0xe8eeff,0);
@@ -117,6 +119,8 @@ async function start(){
     governor.reset();resetPacing();
     setAmbientOcclusion(graphics.aoScale,graphics.aoSamples);
     setReflectionScale(graphics.reflection);
+    setMeshDetail(graphics.meshDetail);
+    surfaces.setResolution(graphics.textureSize);
     resize();
   }
   graphicsChoice.onchange=()=>{
