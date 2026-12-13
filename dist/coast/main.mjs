@@ -17,6 +17,7 @@ import {lamps,axes,power,flashlight,highBeam,lampRight,lampUp,sampleDrivingBeam,
 import {tireSpray} from './tire-spray.mjs';
 import {parkedCar} from './parked-car.mjs';
 import {NightDrive,routeStart,turnoutOffset} from './night-drive.mjs';
+import {guardrailBlocks} from './guardrails.mjs';
 import {signSample} from './sign-photometry.mjs';
 import {referenceStart} from './road-surface.mjs';
 
@@ -303,7 +304,7 @@ async function start(){
         inspectionRay.subVectors(samplePoint,lamps[0].value);
         const distance=inspectionRay.length();
         if(distance>=1.5&&distance<=12&&inspectionRay.normalize().dot(axes[0].value)>.985
-          &&inspectionRay.dot(sampleNormal)<0){
+          &&inspectionRay.dot(sampleNormal)<0&&!guardrailBlocks(lamps[0].value,samplePoint)){
           route.inspect(true);notice='';routePrompt();
         }
       }

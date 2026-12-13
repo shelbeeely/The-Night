@@ -1,3 +1,4 @@
+import {railOffsets,railHeight,railDepth,railWidth} from './guardrails.mjs';
 import {roadRibbon,roadEdge,shoulderHeight} from './road-profile.mjs';
 import {routeStart,dockTurnout,turnoutOffset} from './night-drive.mjs';
 import {asphaltHeight} from './road-surface.mjs';
@@ -134,11 +135,11 @@ export function boulevard(scene){
   scatter(scene,box,physical(0x785a47,.64,'timber'),facades);scatter(scene,box,luminous(0xebae78,.75),windows);
   scatter(scene,box,luminous(0x82c9be,3),cyan);scatter(scene,box,luminous(0xf8aa64,3),rose);scatter(scene,box,physical(0xd3d0ad),posts);
   const roadsideRails=[],railPosts=[],caps=[];
-  for(const offset of [-7.8,8.1]){
+  for(const offset of railOffsets){
     for(let i=0;i<80;i++){
       const p=course(LENGTH*i/80,offset),q=course(LENGTH*(i+1)/80,offset);
       const dx=q.x-p.x,dz=q.z-p.z;
-      roadsideRails.push([(p.x+q.x)/2,.63,(p.z+q.z)/2,.22,.33,Math.hypot(dx,dz),Math.atan2(dx,dz)]);
+      roadsideRails.push([(p.x+q.x)/2,railHeight,(p.z+q.z)/2,railWidth,railDepth,Math.hypot(dx,dz),Math.atan2(dx,dz)]);
       railPosts.push([p.x,.4,p.z,.22,.8,.22]);
     }
   }

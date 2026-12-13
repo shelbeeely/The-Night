@@ -1,3 +1,4 @@
+import {railOffsets,railWidth} from './guardrails.mjs';
 import {asphaltHeight,roadRibbon,roadEdge,shoulderHeight,tireGrip} from './road-profile.mjs';
 import {course,wrap,RADIUS,NORTH,SOUTH,STRAIGHT,LENGTH,roadOffset} from './course.mjs';
 
@@ -45,12 +46,12 @@ export function makeVehicle(A){
   corners.forEach(point=>A.destroy(point));
   body(new A.btBvhTriangleMeshShape(roadMesh,true,true),0,0,0,0);
   // Timber guardrails follow the verge, leaving the entire road width driveable.
-  for(const offset of [-7.8,8.1]){
+  for(const offset of railOffsets){
     const count=80;
     for(let i=0;i<count;i++){
       const p=course(LENGTH*i/count,offset),q=course(LENGTH*(i+1)/count,offset);
       const dx=q.x-p.x,dz=q.z-p.z;
-      body(box(.11,.4,Math.hypot(dx,dz)/2+.025),0,(p.x+q.x)/2,.4,(p.z+q.z)/2,Math.atan2(dx,dz));
+      body(box(railWidth/2,.4,Math.hypot(dx,dz)/2+.025),0,(p.x+q.x)/2,.4,(p.z+q.z)/2,Math.atan2(dx,dz));
     }
   }
   const chassis=body(box(.86,.29,2),1320,0,1,0);

@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import {Fn,If,atan,float,mix,smoothstep,texture,uniform,vec2,vec3} from 'three/tsl';
+import {guardrailVisibility} from './guardrail-shader.mjs';
 import {beamGrid,beamTextureData,sampledBeamLux} from '../photometry.mjs';
 
 const beamData=beamTextureData('low');
@@ -68,7 +69,7 @@ export function lampLux(position,i){
   const onChart=float(1).sub(smoothstep(.47,.5,uv.x.sub(.5).abs().max(uv.y.sub(.5).abs())));
   const beam=texture(beamAtlas,uv);
   const candela=mix(mix(beam.r.mul(beam.r),beam.g.mul(beam.g),highBeam),beam.b.mul(beam.b),flashlight).mul(beamGrid.max);
-  return candela.mul(power[i],parkedVisibility(lamps[i],ray),onChart,smoothstep(0,.1,along),float(1).sub(smoothstep(105,135,dist))).div(dist.mul(dist).max(.8));
+  return candela.mul(power[i],parkedVisibility(lamps[i],ray),guardrailVisibility(lamps[i],ray),onChart,smoothstep(0,.1,along),float(1).sub(smoothstep(105,135,dist))).div(dist.mul(dist).max(.8));
 }
 
 export function sampleDrivingBeam(point,i){
