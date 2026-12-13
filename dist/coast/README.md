@@ -69,3 +69,10 @@ Use Graphics under the canvas to switch profiles during play. Auto selects Pixel
 | RTX 5070 | 3,686,400 | 30 | 0.65 / 24 | 0.45 | 3,600 |
 
 Adaptive resolution lowers the linear scale after sustained slow frames, down to 55% of the profile's starting resolution, and restores detail gradually when cadence recovers. All three profiles target 30 FPS and may render faster when there is headroom. Visual comparisons and sustained profiling require a WebGPU device. The reference menu makes the starting geometry, beam state and exposure repeatable while weather particles and lightning remain dynamic.
+
+
+## Performance capture
+
+Choose **Performance** and **Record drive** after the scene warms up, then drive the route. For comparable results, use the same profile, weather and route and record at least one full lap with the tab visible. Stop recording to see average FPS, the 95th-percentile frame interval and the share of frames that missed the 30 FPS budget by more than 1 ms. The capture stops at three minutes, when the tab is hidden, or when rendering stops.
+
+**Download results** saves a local JSON report with additional frame interval percentiles and a timeline of weather, travel mode and drawing-buffer changes. Frame intervals measure browser animation cadence during rendering. They do not measure GPU command duration.

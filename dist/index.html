@@ -6,7 +6,7 @@
   <div class="stick" id="left-stick" data-axis="x"><span class="knob"></span><span class="legend">Steer</span></div>
   <div class="stick" id="right-stick" data-axis="y"><span class="knob"></span><span class="legend">Gas / brake</span></div>
 </div></main>
-<footer><div id="controls" inert><button id="night-drive">Start night drive</button><button id="travel">Walk</button><button id="reset">Reset bend</button><select id="reference" aria-label="Compare reference bend weather"><option value="">Reference bend</option><option value="Clear">Clear</option><option value="Rain">Drizzle</option><option value="Storm">Storm</option></select><button id="high-beam" aria-pressed="false" title="Toggle high beams (B)">High beams</button><button id="photometry-toggle" aria-expanded="false" aria-controls="photometry">Photometry</button><select id="graphics-profile" aria-label="Graphics profile"><option value="auto">Graphics: Auto</option><option value="pixel">Pixel 10</option><option value="balanced">RTX 3060</option><option value="high">RTX 5070</option></select></div><small>WASD to drive · E to walk</small></footer>
+<footer><div id="controls" inert><button id="night-drive">Start night drive</button><button id="travel">Walk</button><button id="reset">Reset bend</button><select id="reference" aria-label="Compare reference bend weather"><option value="">Reference bend</option><option value="Clear">Clear</option><option value="Rain">Drizzle</option><option value="Storm">Storm</option></select><button id="high-beam" aria-pressed="false" title="Toggle high beams (B)">High beams</button><button id="photometry-toggle" aria-expanded="false" aria-controls="photometry">Photometry</button><select id="graphics-profile" aria-label="Graphics profile"><option value="auto">Graphics: Auto</option><option value="pixel">Pixel 10</option><option value="balanced">RTX 3060</option><option value="high">RTX 5070</option></select><button id="performance-toggle" aria-expanded="false" aria-controls="performance-panel">Performance</button></div><small>WASD to drive · E to walk</small></footer>
 <section id="photometry" aria-label="Dock sign photometry" hidden>
 <label>Station <select id="photometry-station"><option>101</option><option>116</option><option>131</option></select> m along the loop</label>
 <p>White top border · 3M DG³ 4090 published initial minimums · <span id="photometry-beam">Idealized low beam</span></p>
@@ -15,5 +15,11 @@
 <tbody id="photometry-results"></tbody></table></div>
 <p>Combined return <output id="photometry-total"></output> cd/m² before occlusion, weather, and display effects.</p>
 <small>* Outside the table. The signed −5° sample is modeled at 5° entrance magnitude. <a href="https://vink.no/media/import/NO_3M_Diamond_Grade_4000_Serie_Brosjyre.pdf">3M bulletin, Table A</a></small>
+</section>
+<section id="performance-panel" aria-label="Performance capture" hidden>
+<p>Record up to three minutes of frame pacing during play.</p>
+<button id="performance-record">Record drive</button>
+<a id="performance-save" download="alder-inlet-performance.json" hidden>Download results</a>
+<p id="performance-status" role="status"></p>
 </section>
 <script type="module" src="./coast/main.mjs"></script></body></html>

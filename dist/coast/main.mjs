@@ -1,3 +1,4 @@
+import {wireFrameCapture} from './frame-capture.mjs';
 import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from './graphics.mjs';
 import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
@@ -23,8 +24,9 @@ import {signSample} from './sign-photometry.mjs';
 import {referenceStart} from './road-surface.mjs';
 
 const stage=document.querySelector('#stage'),status=document.querySelector('#status'),hud=document.querySelector('#hud'),controls=document.querySelector('#controls');
-let renderer, gui;
+let renderer, gui, frameCapture;
 function stop(title,detail){
+  frameCapture?.stop();
   document.querySelector('#pads').hidden=true;renderer?.setAnimationLoop(null);gui?.hide();controls.inert=true;hud.hidden=true;
   status.hidden=false;status.querySelector('h1').textContent=title;status.querySelector('p').textContent=detail;
   if(renderer) renderer.domElement.style.display='none';
@@ -92,6 +94,7 @@ async function start(){
   gui.add(config,'bloom',0,1.4,.01).name('Neon bloom').onChange(v=>glow.strength.value=v);
   const exposureControl=gui.add(config,'exposure',.25,3,.01).name('AgX exposure').onChange(v=>renderer.toneMappingExposure=v);
   const graphicsChoice=document.querySelector('#graphics-profile');
+  frameCapture=wireFrameCapture();
   let stored=null;
   try{stored=localStorage.getItem('alder-inlet-graphics');}catch{}
   if(Object.hasOwn(graphicsProfiles,stored))graphicsChoice.value=stored;
@@ -348,6 +351,14 @@ async function start(){
       updateSpray(dt,camera,movingCar,surfaceWater.value);
       updateGlass(dt,weather.rain,walking,wipers.value);
       post.render();frames++;
+      if(frameCapture.active){
+        frameCapture.frame(now,{
+          profile:graphics.label,weather:weather.mode,
+          mode:station!==null?'photometry':walking?'walk':'drive',
+          phase:route.phase,scale:Math.round(governor.scale*100),
+          width:renderer.domElement.width,height:renderer.domElement.height
+        });
+      }
       if(!pacingStart)pacingStart=now;
       else pacingFrames++;
       const seconds=(now-pacingStart)/1000;

@@ -11,7 +11,7 @@
 
 #reference,#graphics-profile{font:inherit;color:inherit;background:#17232d;border:1px solid #435864;border-radius:.3rem;padding:.45rem .6rem}
 
-#photometry{padding:0 clamp(12px,3vw,48px) 18px;font-variant-numeric:tabular-nums}
+#photometry,#performance-panel{padding:0 clamp(12px,3vw,48px) 18px;font-variant-numeric:tabular-nums}
 #photometry select{font:inherit;color:inherit;background:#17232d;padding:.25rem}
 #photometry p{margin:.45rem 0}
 .photometry-table{overflow-x:auto}
@@ -23,3 +23,6 @@
 #high-beam[aria-pressed="true"]{border-color:#8edbff;background:#184769}
 
 #hud{max-width:calc(100% - 16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#performance-panel p{margin:.45rem 0}
+#performance-save{margin-left:.65rem}
