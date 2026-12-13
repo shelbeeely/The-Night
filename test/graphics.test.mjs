@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles} from '../dist/coast/graphics.mjs';
+import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from '../dist/coast/graphics.mjs';
 
 test('auto uses the handheld profile on touch devices and balanced on desktop',()=>{
   assert.equal(graphicsProfile('auto',true),graphicsProfiles.pixel);
@@ -20,14 +20,15 @@ test('profile caps internal pixels and prevents unnecessary upsampling',()=>{
 
 test('adaptive resolution reacts to sustained frame pacing and recovers gradually',()=>{
   const governor=new ResolutionGovernor();
-  assert.equal(governor.sample(28,1.2,60),false);
-  assert.equal(governor.sample(58,1.2,60),false);
-  assert.equal(governor.sample(28,1.2,60),false);
-  assert.equal(governor.sample(28,1.2,60),true);
+  assert.equal(targetFps,30);
+  assert.equal(governor.sample(14,1.2,targetFps),false);
+  assert.equal(governor.sample(29,1.2,targetFps),false);
+  assert.equal(governor.sample(14,1.2,targetFps),false);
+  assert.equal(governor.sample(14,1.2,targetFps),true);
   assert.equal(governor.scale,.9);
-  for(let i=0;i<5;i++)governor.sample(60,1.2,60);
+  for(let i=0;i<5;i++)governor.sample(30,1.2,targetFps);
   assert.ok(Math.abs(governor.scale-.95)<1e-10);
-  for(let i=0;i<30;i++)governor.sample(15,1.2,60);
+  for(let i=0;i<30;i++)governor.sample(15,1.2,targetFps);
   assert.equal(governor.scale,.55);
   governor.reset();
   assert.equal(governor.scale,1);

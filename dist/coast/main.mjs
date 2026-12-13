@@ -1,4 +1,4 @@
-import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles} from './graphics.mjs';
+import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from './graphics.mjs';
 import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
 import {Weather} from './weather.mjs';
@@ -352,7 +352,7 @@ async function start(){
       else pacingFrames++;
       const seconds=(now-pacingStart)/1000;
       if(seconds>=1.2){
-        if(seconds<=2 && governor.sample(pacingFrames/seconds,seconds,graphics.target))resize();
+        if(seconds<=2 && governor.sample(pacingFrames/seconds,seconds,targetFps))resize();
         pacingStart=now;pacingFrames=0;
       }
       if(now-lastHUD>600){hud.textContent=(walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
