@@ -1,3 +1,4 @@
+import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles} from './graphics.mjs';
 import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
 import {Weather} from './weather.mjs';
@@ -53,7 +54,7 @@ async function start(){
   const pmrem=new T.PMREMGenerator(renderer);let env;
   function bake(){const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
   bake();scene.environmentIntensity=.55;
-  const {dockSign,density,updateStreetlights}=boulevard(scene);
+  const {dockSign,density,updateStreetlights,setReflectionScale}=boulevard(scene);
   sky.material.fog=true;
   const weather=new Weather(),audio=weatherAudio();
   const lightning=new T.DirectionalLight(0xe8eeff,0);
@@ -74,7 +75,7 @@ async function start(){
   const pan=new T.Vector3(0,1,0);
   const loaders=assetLoaders(renderer);window.addEventListener('pagehide',()=>loaders.ktx.dispose(),{once:true});
   const wipers=uniform(1);
-  const {post,glow}=pipeline(renderer,scene,camera,wipers);
+  const {post,glow,setAmbientOcclusion}=pipeline(renderer,scene,camera,wipers);
   gui=new GUI({container:stage,title:'Lighting lab'});gui.close();
   function selectWeather(mode){
     weather.select(mode);audio.cancel();skyFlash.value=0;refreshWeather(true);bake();
@@ -90,11 +91,36 @@ async function start(){
   gui.add(config,'haze',0,.045,.001).name('Coastal fog').onChange(()=>refreshWeather(true));
   gui.add(config,'bloom',0,1.4,.01).name('Neon bloom').onChange(v=>glow.strength.value=v);
   const exposureControl=gui.add(config,'exposure',.25,3,.01).name('AgX exposure').onChange(v=>renderer.toneMappingExposure=v);
+  const graphicsChoice=document.querySelector('#graphics-profile');
+  let stored=null;
+  try{stored=localStorage.getItem('alder-inlet-graphics');}catch{}
+  if(Object.hasOwn(graphicsProfiles,stored))graphicsChoice.value=stored;
+  const handheld=matchMedia('(pointer: coarse) and (hover: none)').matches;
+  const governor=new ResolutionGovernor();
+  let graphics,pacingStart=0,pacingFrames=0;
   function resize(){
-    const w=stage.clientWidth,h=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(900000/(w*h))));
+    const w=stage.clientWidth,h=stage.clientHeight;
+    if(!w||!h)return;
+    renderer.setPixelRatio(drawingRatio(graphics,w,h,window.devicePixelRatio,governor.scale));
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(stage);resize();
+  function resetPacing(){
+    pacingStart=0;pacingFrames=0;governor.clear();
+  }
+  function applyGraphics(){
+    graphics=graphicsProfile(graphicsChoice.value,handheld);
+    governor.reset();resetPacing();
+    setAmbientOcclusion(graphics.aoScale,graphics.aoSamples);
+    setReflectionScale(graphics.reflection);
+    resize();
+  }
+  graphicsChoice.onchange=()=>{
+    try{localStorage.setItem('alder-inlet-graphics',graphicsChoice.value);}catch{}
+    applyGraphics();
+  };
+  new ResizeObserver(()=>{resetPacing();resize();}).observe(stage);
+  applyGraphics();
+  document.addEventListener('visibilitychange',resetPacing);
   status.querySelector('p').textContent='Starting vehicle physics…';
   await new Promise((resolve,reject)=>{
     const script=document.createElement('script');
@@ -318,11 +344,18 @@ async function start(){
       const flash=options.flashes?weather.flash:0;
       lightning.intensity=flash*3.2;skyFlash.value=flash;
       if(weather.strike||now-lastAudio>=100){audio.update(weather);lastAudio=now;}
-      updateRain(dt,camera,weather);
+      updateRain(dt,camera,weather,graphics.particles);
       updateSpray(dt,camera,movingCar,surfaceWater.value);
       updateGlass(dt,weather.rain,walking,wipers.value);
       post.render();frames++;
-      if(now-lastHUD>600){hud.textContent=(walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps';frames=0;lastHUD=now;}
+      if(!pacingStart)pacingStart=now;
+      else pacingFrames++;
+      const seconds=(now-pacingStart)/1000;
+      if(seconds>=1.2){
+        if(seconds<=2 && governor.sample(pacingFrames/seconds,seconds,graphics.target))resize();
+        pacingStart=now;pacingFrames=0;
+      }
+      if(now-lastHUD>600){hud.textContent=(walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
     }catch(e){console.error(e);stop('Rendering stopped',e.message);}
   }
   document.querySelector('#pads').hidden=false;status.hidden=true;hud.hidden=false;controls.inert=false;renderer.setAnimationLoop(frame);

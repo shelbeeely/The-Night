@@ -34,7 +34,7 @@ export function wetRoad(scene){
   m.roughnessNode=mix(m.roughnessNode,.89,snow);
   m.clearcoatNode=m.clearcoatNode.mul(float(1).sub(snow));
   m.emissiveNode=m.emissiveNode.mul(float(1).sub(snow));
-  return m;
+  return {material:m,setReflectionScale(scale){mirror.reflector.resolutionScale=scale;}};
 }
 export function physical(color,roughness=.64,surface='sealed'){
   const m=new T.MeshPhysicalNodeMaterial({color,roughness});

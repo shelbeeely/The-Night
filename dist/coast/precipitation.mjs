@@ -5,7 +5,7 @@ import {roadLightAt} from './streetlights.mjs';
 
 // A single pool of camera-facing quads. Airborne centers remain in world space.
 export function precipitation(scene){
-  const count=2600,geo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry());
+  const count=3600,geo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry());
   const centers=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
   const seeds=new T.InstancedBufferAttribute(Float32Array.from({length:count},()=>Math.random()),1);
   geo.setAttribute('dropCenter',centers);geo.setAttribute('dropSize',seeds);geo.instanceCount=0;
@@ -22,11 +22,11 @@ export function precipitation(scene){
   const mesh=new T.Mesh(geo,m);mesh.frustumCulled=false;scene.add(mesh);
   const eye=new T.Vector3(),q=new T.Quaternion(),inv=new T.Quaternion(),p=new T.Vector3(),local=new T.Vector3();
   let active=0,elapsed=0;
-  return function update(dt,camera,w){
+  return function update(dt,camera,w,budget){
     camera.getWorldPosition(eye);camera.getWorldQuaternion(q);inv.copy(q).invert();
     right.value.set(1,0,0).applyQuaternion(q);up.value.set(0,1,0).applyQuaternion(q);
     tail.value.set(-w.wind,w.speed,.16).normalize();
-    const snow=w.mode==='Snow',n=Math.round(count*w.density);
+    const snow=w.mode==='Snow',n=Math.round(Math.min(count,budget)*w.density);
     flakes.value=snow?1:0;width.value=snow?.043+.035*w.gust:.008+.009*w.rain;
     length.value=snow?width.value:.035+.019*w.speed;
     const h=Math.tan(camera.fov*Math.PI/360)/camera.zoom,b=h*camera.aspect;

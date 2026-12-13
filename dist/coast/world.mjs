@@ -50,7 +50,8 @@ function spruce(){
 export function boulevard(scene){
   const haze=uniform(.021),roadLights=[];
   scene.fogNode=harborFog(haze);
-  scene.add(ribbon(-roadEdge,roadEdge,0,wetRoad(scene)),ribbon(-8,-roadEdge,shoulderHeight,physical(0x49474a,.64,'mineral')),ribbon(roadEdge,9,shoulderHeight,physical(0x454344,.64,'mineral')));
+  const {material:asphalt,setReflectionScale}=wetRoad(scene);
+  scene.add(ribbon(-roadEdge,roadEdge,0,asphalt),ribbon(-8,-roadEdge,shoulderHeight,physical(0x49474a,.64,'mineral')),ribbon(roadEdge,9,shoulderHeight,physical(0x454344,.64,'mineral')));
   const land=new T.Mesh(new T.PlaneGeometry(165,300),physical(0x272e28,.64,'mineral'));land.rotation.x=-Math.PI/2;land.position.set(46,-.16,0);land.receiveShadow=true;scene.add(land);
   const sea=new T.Mesh(new T.PlaneGeometry(850,950,120,80),physical(0x102d38,.17,'water'));
   const waves=impactSlope(positionWorld.xz);
@@ -186,5 +187,5 @@ export function boulevard(scene){
         m.colorNode||materialColor,m.roughnessNode||materialRoughness);
     }
   });
-  return {dockSign,density:haze,updateStreetlights:followRoadLights(roadLights)};
+  return {dockSign,setReflectionScale,density:haze,updateStreetlights:followRoadLights(roadLights)};
 }

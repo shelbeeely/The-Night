@@ -16,5 +16,9 @@ export function pipeline(renderer,scene,camera,wipers){
   const hdr=color.sample(glass.uv).rgb.mul(mix(.80,1,occlusion.getTextureNode().r)).add(glow.rgb);
   const post=new T.PostProcessing(renderer);
   post.outputNode=fxaa(vec4(hdr.mul(float(1).sub(glass.blade.mul(.82))).add(glass.bead.mul(.028)),1));
-  return {post,glow};
+  function setAmbientOcclusion(scale,samples){
+    occlusion.resolutionScale=scale;
+    occlusion.samples.value=samples;
+  }
+  return {post,glow,setAmbientOcclusion};
 }

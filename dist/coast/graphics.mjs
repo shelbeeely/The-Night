@@ -1,0 +1,53 @@
+// Pixel counts refer to the internal drawing buffer, before display scaling.
+export const graphicsProfiles={
+  pixel:{label:'Pixel 10',pixels:900000,dpr:1.5,target:30,aoScale:.45,aoSamples:10,reflection:.28,particles:2000},
+  balanced:{label:'RTX 3060',pixels:2073600,dpr:1.75,target:60,aoScale:.5,aoSamples:16,reflection:.35,particles:2800},
+  high:{label:'RTX 5070',pixels:3686400,dpr:2,target:60,aoScale:.65,aoSamples:24,reflection:.45,particles:3600}
+};
+
+export function graphicsProfile(choice,handheld){
+  const key=Object.hasOwn(graphicsProfiles,choice)?choice:handheld?'pixel':'balanced';
+  return graphicsProfiles[key];
+}
+
+export function drawingRatio(profile,width,height,dpr,scale){
+  const limit=Math.sqrt(profile.pixels/Math.max(1,width*height));
+  return Math.min(dpr,profile.dpr,limit)*scale;
+}
+
+export class ResolutionGovernor {
+  scale=1;
+  slow=0;
+  fast=0;
+
+  reset(){
+    this.scale=1;
+    this.clear();
+  }
+
+  clear(){
+    this.slow=0;
+    this.fast=0;
+  }
+
+  sample(fps,seconds,target){
+    if(fps<target*.88){
+      this.slow+=seconds;
+      this.fast=0;
+    }else if(fps>=target*.98){
+      this.fast+=seconds;
+      this.slow=0;
+    }else{
+      this.clear();
+    }
+    const previous=this.scale;
+    if(this.slow>=2.4){
+      this.scale=Math.max(.55,this.scale-.1);
+      this.clear();
+    }else if(this.fast>=6){
+      this.scale=Math.min(1,this.scale+.05);
+      this.clear();
+    }
+    return this.scale!==previous;
+  }
+}

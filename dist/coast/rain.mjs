@@ -73,11 +73,11 @@ export function impactSlope(p){
 
 export function makeRain(scene){
   const updateParticles=precipitation(scene);
-  return function update(dt,camera,w){
+  return function update(dt,camera,w,particleBudget){
     rainfall.value=w.rain;snowPack.value=w.pack;
     const target=1-Math.exp(-4.5*w.rain);
     const seconds=target>surfaceWater.value?8:52;
     surfaceWater.value+=(target-surfaceWater.value)*(-Math.expm1(-dt/seconds));
-    clock.value+=dt;updateParticles(dt,camera,w);
+    clock.value+=dt;updateParticles(dt,camera,w,particleBudget);
   };
 }
