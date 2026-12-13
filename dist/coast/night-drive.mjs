@@ -43,7 +43,7 @@ export class NightDrive {
   }
 
   canDrive(distance){
-    return this.phase==='idle'||this.phase==='complete'||(this.phase==='reboard'&&distance<=3);
+    return this.phase==='idle'||this.phase==='complete'||(this.phase==='reboard'&&distance<=1.5);
   }
 
   enterCar(car){

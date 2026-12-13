@@ -21,6 +21,8 @@ import {parkedCar} from './parked-car.mjs';
 import {NightDrive,routeStart,turnoutOffset} from './night-drive.mjs';
 import {guardrailBlocks} from './guardrails.mjs';
 import {signSample} from './sign-photometry.mjs';
+import {parkedAccess,walkPosition} from './walking.mjs';
+import {asphaltHeight,roadEdge,shoulderHeight} from './road-profile.mjs';
 import {referenceStart} from './road-surface.mjs';
 
 const stage=document.querySelector('#stage'),status=document.querySelector('#status'),hud=document.querySelector('#hud'),controls=document.querySelector('#controls');
@@ -150,13 +152,13 @@ async function start(){
   const sampleEye=new T.Vector3(),inspectionRay=new T.Vector3();
   const route=new NightDrive(),objective=document.querySelector('#route-objective');
   const driveButton=document.querySelector('#night-drive');
-  let notice='';
+  let notice='',parkedState,access,walkHeight=0;
   function routePrompt(){
     const text=notice||{
       idle:'',
       outbound:'Follow the loop to the Public Dock sign. Stop in the marked bay on the right, then choose Walk.',
       inspect:'Use your flashlight to light the white border of the Public Dock sign.',
-      reboard:'Sign checked. Return within 3 m of the car and choose Drive.',
+      reboard:'Sign checked. Return to the '+(access?.label??'parked car')+' and choose Drive.',
       return:'Follow the loop forward to the starting bay and stop inside it.',
       complete:'Night drive complete.'
     }[route.phase];
@@ -172,8 +174,8 @@ async function start(){
     const car=vehicle.state();
     if(walking){
       const position=course(driver.s,driver.offset);
-      if(!route.canDrive(Math.hypot(position.x-car.x,position.z-car.z))){
-        notice=route.phase==='inspect'?'Aim the flashlight at the sign before returning.':'Move closer to the parked car, then choose Drive.';
+      if(!route.canDrive(Math.hypot(position.x-access.x,position.z-access.z))){
+        notice=route.phase==='inspect'?'Aim the flashlight at the sign before returning.':'Move closer to the '+access.label+', then choose Drive.';
         routePrompt();return;
       }
       route.enterCar(car);
@@ -222,13 +224,12 @@ async function start(){
     parked.visible=walking;
     document.querySelector('#high-beam').disabled=walking;
     if(walking){
-      const p=vehicle.state();vehicle.park();driver.s=p.s;driver.offset=p.offset;driver.angle=p.heading-course(p.s).yaw;
+      const p=vehicle.state();vehicle.park();parkedState=p;access=parkedAccess(p);
       parked.position.set(p.x,p.y,p.z);
       parked.quaternion.set(p.qx,p.qy,p.qz,p.qw);parked.rotateY(Math.PI);
-      // Start beside the driver's door so the walking view clears the body.
-      const door=course(driver.s,driver.offset-1.25);
-      const exit=trackPosition(door.x,door.z);
+      const exit=trackPosition(access.x,access.z);
       driver.s=exit.s;driver.offset=exit.offset;driver.angle=p.heading-course(exit.s).yaw;
+      walkHeight=Math.abs(exit.offset)>roadEdge?shoulderHeight:asphaltHeight(access.x,access.z);
     }
     setParkedOccluder(parked);
     leftPad.dataset.axis=walking?'xy':'x';rightPad.dataset.axis=walking?'xy':'y';
@@ -304,9 +305,18 @@ async function start(){
       }
       let movingCar;
       if(walking){
+        const previous=course(driver.s,driver.offset);
         driver.step(dt,Math.max(0,throttle),Math.max(0,-throttle),steer,true,axis(right.axes.x+arrowsX));
+        const intended=course(driver.s,driver.offset);
+        const corrected=walkPosition(previous,intended,parkedState);
+        driver.s=corrected.s;driver.offset=corrected.offset;
         const p=course(driver.s,driver.offset);
-        rig.position.set(p.x,0,p.z);rig.rotation.set(0,-(p.yaw+driver.angle),0);
+        const heading=intended.yaw+driver.angle;
+        driver.angle=Math.atan2(Math.sin(heading-p.yaw),Math.cos(heading-p.yaw));
+        const floor=Math.abs(driver.offset)>roadEdge?shoulderHeight:asphaltHeight(p.x,p.z);
+        walkHeight+=(floor-walkHeight)*(-Math.expm1(-dt*16));
+        driver.speed=dt>0?Math.hypot(p.x-previous.x,p.z-previous.z)/dt:0;
+        rig.position.set(p.x,walkHeight,p.z);rig.rotation.set(0,-heading,0);
       }else{
         const p=station===null?vehicle.update(dt,throttle,steer,surfaceWater.value,snowPack.value):vehicle.state();
         if(station===null)movingCar=p;
@@ -366,7 +376,7 @@ async function start(){
         if(seconds<=2 && governor.sample(pacingFrames/seconds,seconds,targetFps))resize();
         pacingStart=now;pacingFrames=0;
       }
-      if(now-lastHUD>600){hud.textContent=(walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
+      if(now-lastHUD>600){hud.textContent=(route.phase==='reboard'?Math.hypot(rig.position.x-access.x,rig.position.z-access.z).toFixed(1)+' m to car':walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
     }catch(e){console.error(e);stop('Rendering stopped',e.message);}
   }
   document.querySelector('#pads').hidden=false;status.hidden=true;hud.hidden=false;controls.inert=false;renderer.setAnimationLoop(frame);

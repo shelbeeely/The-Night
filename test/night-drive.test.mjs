@@ -23,7 +23,7 @@ test('inspection, reboarding and a complete forward return unlock completion',()
   assert.equal(route.canDrive(1),false);
   route.inspect(true);
   assert.equal(route.canDrive(4),false);
-  assert.equal(route.canDrive(2),true);
+  assert.equal(route.canDrive(1.4),true);
   route.enterCar(car(dockTurnout));
   for(let s=dockTurnout+1;s<=LENGTH+routeStart;s++)route.update(car(wrap(s),1.56,8));
   assert.equal(route.phase,'return');

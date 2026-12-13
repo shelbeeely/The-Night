@@ -30,7 +30,7 @@ export class Driver {
       this.angle+=turn*2.25*dt;
       const along=(forward*Math.cos(this.angle)-steer*Math.sin(this.angle))*2.5/length;
       const across=(forward*Math.sin(this.angle)+steer*Math.cos(this.angle))*2.5/length;
-      this.offset=Math.max(-7.4,Math.min(7.4,this.offset+across*dt));
+      this.offset+=across*dt;
       this.s+=along*dt/(1-this.offset*path.k);
       this.angle+=path.yaw-course(this.s,this.offset).yaw;
       this.angle=Math.atan2(Math.sin(this.angle),Math.cos(this.angle));

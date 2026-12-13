@@ -8,7 +8,7 @@ Drive the 447 m loop around a fictional Washington coast inlet. On touchscreens,
 
 ## Night drive
 
-Choose **Start night drive** to leave the marked bay in drizzle. Follow the road to the Public Dock sign, park in the right-side bay, and choose **Walk**. Aim the flashlight at the white border, then return to the parked car. Follow the loop forward and stop at the original bay. The Reference Bend and Photometry controls return to free exploration.
+Choose **Start night drive** to leave the marked bay in drizzle. Follow the road to the Public Dock sign, park in the right-side bay, and choose **Walk**. Aim the flashlight at the white border, then return to the lit door. The HUD shows distance to the boarding point. The parked body and timber rails stop the walking player. Follow the loop forward and stop at the original bay. The Reference Bend and Photometry controls return to free exploration.
 
 ## Rendering guide
 
