@@ -52,3 +52,27 @@ export class ResolutionGovernor {
     return this.scale!==previous;
   }
 }
+
+const frameInterval=1000/targetFps;
+// Browsers round animation timestamps and can report nominal 60 Hz ticks a
+// fraction early. The tolerance is applied to the deadline, never accumulated.
+const deadlineTolerance=.5;
+
+export class FrameLimiter {
+  deadline=null;
+
+  reset(){
+    this.deadline=null;
+  }
+
+  allow(now){
+    if(this.deadline===null){
+      this.deadline=now+frameInterval;
+      return true;
+    }
+    const elapsed=now+deadlineTolerance-this.deadline;
+    if(elapsed<0)return false;
+    this.deadline+=(1+Math.floor(elapsed/frameInterval))*frameInterval;
+    return true;
+  }
+}

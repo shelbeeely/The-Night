@@ -1,5 +1,5 @@
 import {wireFrameCapture} from './frame-capture.mjs';
-import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from './graphics.mjs';
+import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from './graphics.mjs';
 import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
 import {Weather} from './weather.mjs';
@@ -295,10 +295,15 @@ async function start(){
   const pair=(positive,negative)=>Number(held.has(positive))-Number(held.has(negative));
   const axis=v=>T.MathUtils.clamp(v,-1,1);
   const lampButton=document.createElement('button');lampButton.textContent='Lights';lampButton.onclick=toggleLights;controls.append(lampButton);
-  let then=0,lastHUD=0,frames=0;
+  const limiter=new FrameLimiter();
+  let then=null,lastHUD=null,frames=0;
+  document.addEventListener('visibilitychange',()=>{
+    limiter.reset();then=null;lastHUD=null;frames=0;
+  });
   function frame(now){
+    if(!limiter.allow(now))return;
     try{
-      const dt=Math.min(.05,Math.max(0,(now-then)/1000));then=now;
+      const dt=then===null?0:Math.min(.05,Math.max(0,(now-then)/1000));then=now;
       const arrowsX=pair('arrowright','arrowleft'),arrowsY=pair('arrowup','arrowdown');
       const throttle=axis(pair('w','s')+(walking?left.axes.y:right.axes.y+arrowsY));
       const steer=axis(pair('d','a')+left.axes.x+(walking?0:arrowsX));
@@ -364,7 +369,9 @@ async function start(){
       updateRain(dt,camera,weather,graphics.particles);
       updateSpray(dt,camera,movingCar,surfaceWater.value);
       updateGlass(dt,weather.rain,walking,wipers.value);
-      post.render();frames++;
+      post.render();
+      if(lastHUD===null)lastHUD=now;
+      else frames++;
       if(frameCapture.active){
         frameCapture.frame(now,{
           profile:graphics.label,weather:weather.mode,
@@ -380,7 +387,7 @@ async function start(){
         if(seconds<=2 && governor.sample(pacingFrames/seconds,seconds,targetFps))resize();
         pacingStart=now;pacingFrames=0;
       }
-      if(now-lastHUD>600){hud.textContent=(route.phase==='reboard'?Math.hypot(rig.position.x-access.x,rig.position.z-access.z).toFixed(1)+' m to car':walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
+      if(now-lastHUD>=1000){hud.textContent=(route.phase==='reboard'?Math.hypot(rig.position.x-access.x,rig.position.z-access.z).toFixed(1)+' m to car':walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
     }catch(e){console.error(e);stop('Rendering stopped',e.message);}
   }
   document.querySelector('#pads').hidden=false;status.hidden=true;hud.hidden=false;controls.inert=false;renderer.setAnimationLoop(frame);

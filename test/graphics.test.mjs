@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from '../dist/coast/graphics.mjs';
+import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from '../dist/coast/graphics.mjs';
 
 test('auto uses the handheld profile on touch devices and balanced on desktop',()=>{
   assert.equal(graphicsProfile('auto',true),graphicsProfiles.pixel);
@@ -32,4 +32,31 @@ test('adaptive resolution reacts to sustained frame pacing and recovers graduall
   assert.equal(governor.scale,.55);
   governor.reset();
   assert.equal(governor.scale,1);
+});
+
+
+test('scene renders 30 frames per second across browser refresh rates',()=>{
+  for(const refresh of [30,50,60,75,90,120,144,165,240]){
+    const limiter=new FrameLimiter();
+    let count=0;
+    for(let i=0;i<refresh*10;i++){
+      const now=Math.round(i*1000000/refresh)/1000;
+      if(limiter.allow(now))count++;
+    }
+    assert.equal(count,300,`${refresh} Hz`);
+  }
+});
+
+test('rounded 60 Hz callbacks and a long pause do not accumulate frame debt',()=>{
+  const limiter=new FrameLimiter();
+  const frames=[];
+  for(let i=0;i<60;i++){
+    const now=Math.round(i*10000/60)/10;
+    if(limiter.allow(now))frames.push(i);
+  }
+  assert.deepEqual(frames,Array.from({length:30},(_,i)=>i*2));
+  assert.equal(limiter.allow(10000),true);
+  assert.equal(limiter.allow(10001),false);
+  limiter.reset();
+  assert.equal(limiter.allow(10002),true);
 });
