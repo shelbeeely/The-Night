@@ -4,7 +4,11 @@ Extract the ZIP, run `python3 -m http.server 8000` in the directory with index.h
 
 ## Explore
 
-Drive the 447 m loop around a fictional Washington coast inlet. On touchscreens, the left stick steers and the right stick controls acceleration, braking and reverse. On foot, move with the left stick and aim the flashlight with the right. On a keyboard hold W to accelerate. A/D steer the four-wheel Ammo.js raycast vehicle with lane assist, S brakes and reverses. E switches to walking, F operates the lights, and R resets the approach to the first bend. On foot, WASD moves relative to the view and the arrow keys look around. Open Lighting lab to edit the moon, puddles, fog, bloom and exposure.
+Drive the 447 m loop around a fictional Washington coast inlet. On touchscreens, the left stick steers and the right stick controls acceleration, braking and reverse. On foot, move with the left stick and aim the flashlight with the right. On a keyboard hold W to accelerate. A/D steer the four-wheel Ammo.js raycast vehicle with lane assist, S brakes and reverses. E switches to walking, F operates the lights, B switches between low and high beams, and R resets the approach to the first bend. On foot, WASD moves relative to the view and the arrow keys look around. Open Lighting lab to edit the moon, puddles, fog, bloom and exposure.
+
+## Night drive
+
+Choose **Start night drive** to leave the marked bay in drizzle. Follow the road to the Public Dock sign, park in the right-side bay, and choose **Walk**. Aim the flashlight at the white border, then return to the parked car. Follow the loop forward and stop at the original bay. The Reference Bend and Photometry controls return to free exploration.
 
 ## Rendering guide
 
@@ -26,7 +30,7 @@ For a replacement asset, call `const {gltf}=assetLoaders(renderer)` after render
 
 The internal resolution is capped at 900,000 pixels, with one shadow-casting moon, instanced repeated geometry and reduced-resolution AO and planar reflections. The frame-rate readout reports achieved cadence. Pixel 10 frame time and sustained thermal performance require measurement on a physical handset.
 
-The bundled Ammo.js WebAssembly build comes from the Three.js r180 examples distribution. Its upstream project is https://github.com/kripken/ammo.js/. Walking parks the vehicle and Drive returns to that position. The ground and verge rails have physics colliders. Buildings, foliage and the dock are scenery. Suspension and grip are tuned for this demo.
+The bundled Ammo.js WebAssembly build comes from the Three.js r180 examples distribution. Its upstream project is https://github.com/kripken/ammo.js/. Walking parks the vehicle and Drive returns to that position. The road crown, ruts, gravel shoulders, and verge rails have physics colliders. The road and shoulder meshes share their vertices with the rendered surface. Buildings, foliage and the dock are scenery. Suspension and grip are tuned for this demo.
 
 ## Rain
 
@@ -52,6 +56,8 @@ The shared precipitation pool caps at 2,600 instances. Density changes the activ
 
 Use the Reference bend menu under the canvas to restart the same approach in Clear, Drizzle, or Storm with the headlights on, AgX exposure set to 1.16, and preset surface water. Look for the green sign, raised amber markers and the broken center stripe. The paint response falls sharply where the drainage channel floods it. The elevated marker face retains a separate angular response. The light profiles move with the suspension and share the same lookup in surface lighting, retroreflection and precipitation.
 
-The candela chart is the simulator's idealized low-beam profile. Its contrast and cutoff approximate a low beam. It has yet to be calibrated against measurements from a real vehicle. The small road crown and ruts are visual geometry over the existing flat collision plane, and puddle reflections use the existing planar approximation. Windshield droplets refract the rendered scene in driving mode. Use Lighting lab → Wipers to switch the sweep on or off. Walking clears the windshield pass.
+Both candela charts are idealized. Use Photometry for per-lamp readings at the three fixed stations. The white and green dock sign use 3M DG³ Table A initial minima, with the −5° measurement mapped to a 5° entrance magnitude. The readout samples the white border. The white edge lines, yellow center line, and raised markers have estimated returns. Puddle reflections use a planar approximation.
+
+The Ammo driver uses estimated per-wheel grip for asphalt, gravel, rain, and snow. A 12 m/s scripted braking check stops from dry pavement in about 6.8 m and from saturated pavement in about 11.0 m from brake application. Those distances describe the simulation. Tire spray uses surface wetness and wheel speed as an estimate of available water. Windshield droplets refract the rendered scene in driving mode. Use Lighting lab → Wipers to switch the sweep on or off. Walking clears the windshield pass.
 
 The mobile rendering cap remains 900,000 internal pixels. Visual comparisons and sustained profiling require a WebGPU device. The reference menu makes the starting geometry, beam state and exposure repeatable while weather particles and lightning remain dynamic.

@@ -2,9 +2,9 @@ import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
 import {Weather} from './weather.mjs';
 import {weatherAudio} from './weather-audio.mjs';
-import {makeRain,surfaceWater} from './rain.mjs';
+import {makeRain,surfaceWater,snowPack} from './rain.mjs';
 import {uniform} from 'three/tsl';
-import {makeVehicle} from './vehicle.mjs';
+import {makeVehicle,trackPosition} from './vehicle.mjs';
 import {attachStick} from './sticks.mjs';
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
 import {boulevard} from './world.mjs';
@@ -13,7 +13,11 @@ import {makeSky,skyFlash,cloudAmount} from './sky.mjs';
 import {pipeline} from './pipeline.mjs';
 import {assetLoaders} from './loaders.mjs';
 import {Driver,course,wrap,LENGTH} from './course.mjs';
-import {lamps,axes,power,flashlight,lampRight,lampUp} from './headlamps.mjs';
+import {lamps,axes,power,flashlight,highBeam,lampRight,lampUp,sampleDrivingBeam,setParkedOccluder} from './headlamps.mjs';
+import {tireSpray} from './tire-spray.mjs';
+import {parkedCar} from './parked-car.mjs';
+import {NightDrive,routeStart,turnoutOffset} from './night-drive.mjs';
+import {signSample} from './sign-photometry.mjs';
 import {referenceStart} from './road-surface.mjs';
 
 const stage=document.querySelector('#stage'),status=document.querySelector('#status'),hud=document.querySelector('#hud'),controls=document.querySelector('#controls');
@@ -48,7 +52,7 @@ async function start(){
   const pmrem=new T.PMREMGenerator(renderer);let env;
   function bake(){const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
   bake();scene.environmentIntensity=.55;
-  const {density,updateStreetlights}=boulevard(scene);
+  const {dockSign,density,updateStreetlights}=boulevard(scene);
   sky.material.fog=true;
   const weather=new Weather(),audio=weatherAudio();
   const lightning=new T.DirectionalLight(0xe8eeff,0);
@@ -64,7 +68,7 @@ async function start(){
     density.value=config.haze*({Clear:.35,Rain:1,Storm:1.8,Snow:1.15+weather.gust*2.8}[mode]);
     moon.intensity=config.moonLux*({Clear:1.7,Rain:1,Storm:.46,Snow:.85-.38*weather.gust}[mode]);
   }
-  const updateRain=makeRain(scene);
+  const updateRain=makeRain(scene),updateSpray=tireSpray(scene);
   const beamRotation=new T.Quaternion(),flashRotation=new T.Quaternion();
   const pan=new T.Vector3(0,1,0);
   const loaders=assetLoaders(renderer);window.addEventListener('pagehide',()=>loaders.ktx.dispose(),{once:true});
@@ -84,7 +88,7 @@ async function start(){
   gui.add(weather,'intensity',0,1,.01).name('Rain intensity');
   gui.add(config,'haze',0,.045,.001).name('Coastal fog').onChange(()=>refreshWeather(true));
   gui.add(config,'bloom',0,1.4,.01).name('Neon bloom').onChange(v=>glow.strength.value=v);
-  gui.add(config,'exposure',.25,3,.01).name('AgX exposure').onChange(v=>renderer.toneMappingExposure=v);
+  const exposureControl=gui.add(config,'exposure',.25,3,.01).name('AgX exposure').onChange(v=>renderer.toneMappingExposure=v);
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(900000/(w*h))));
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
@@ -103,19 +107,100 @@ async function start(){
   const physics=await new Promise((resolve,reject)=>{
     window.Ammo({wasmBinary,onAbort:reason=>reject(new Error(String(reason)))}).then(resolve,reject);
   });
-  const vehicle=makeVehicle(physics);
-  const driver=new Driver(),held=new Set();let walking=false,lights=true;
+  const vehicle=makeVehicle(physics),parked=parkedCar();
+  scene.add(parked);
+  const driver=new Driver(),held=new Set();let walking=false,lights=true,high=false;
   const leftPad=document.querySelector('#left-stick'),rightPad=document.querySelector('#right-stick');
   const left=attachStick(leftPad),right=attachStick(rightPad);
-  let pitch=0;
+  let pitch=0,station=null,referenceMode='Clear',sampleDirty=false;
+  const panel=document.querySelector('#photometry'),toggle=document.querySelector('#photometry-toggle');
+  const stationChoice=document.querySelector('#photometry-station');
+  const samplePoint=dockSign.localToWorld(new T.Vector3(0,(.5-10/256)*1.25,0));
+  const sampleNormal=dockSign.getWorldDirection(new T.Vector3());
+  const sampleEye=new T.Vector3(),inspectionRay=new T.Vector3();
+  const route=new NightDrive(),objective=document.querySelector('#route-objective');
+  const driveButton=document.querySelector('#night-drive');
+  let notice='';
+  function routePrompt(){
+    const text=notice||{
+      idle:'',
+      outbound:'Follow the loop to the Public Dock sign. Stop in the marked bay on the right, then choose Walk.',
+      inspect:'Use your flashlight to light the white border of the Public Dock sign.',
+      reboard:'Sign checked. Return within 3 m of the car and choose Drive.',
+      return:'Follow the loop forward to the starting bay and stop inside it.',
+      complete:'Night drive complete.'
+    }[route.phase];
+    if(objective.textContent!==text)objective.textContent=text;
+    objective.hidden=!text;
+    driveButton.textContent=route.phase==='idle'?'Start night drive':
+      route.phase==='complete'?'Replay night drive':'End night drive';
+  }
+  function cancelRoute(){
+    route.cancel();notice='';routePrompt();
+  }
+  function toggleDriveMode(){
+    const car=vehicle.state();
+    if(walking){
+      const position=course(driver.s,driver.offset);
+      if(!route.canDrive(Math.hypot(position.x-car.x,position.z-car.z))){
+        notice=route.phase==='inspect'?'Aim the flashlight at the sign before returning.':'Move closer to the parked car, then choose Drive.';
+        routePrompt();return;
+      }
+      route.enterCar(car);
+    }else{
+      if(!route.canWalk(car)){
+        notice=route.phase==='outbound'?'Stop inside the marked bay beside the Public Dock sign.':'Finish the return at the starting bay.';
+        routePrompt();return;
+      }
+      route.exitCar();
+    }
+    notice='';switchMode();routePrompt();
+  }
+  driveButton.onclick=()=>{
+    if(route.phase!=='idle'&&route.phase!=='complete'){cancelRoute();return;}
+    if(walking)switchMode();
+    leaveStation();route.start();notice='';
+    setReferenceWeather('Rain');
+    lights=true;high=false;refreshBeam();reset(routeStart,turnoutOffset);routePrompt();
+  };
+  function leaveStation(){
+    station=null;panel.hidden=true;toggle.setAttribute('aria-expanded','false');
+    exposureControl.enable();
+  }
+  function updatePhotometry(){
+    camera.getWorldPosition(sampleEye);
+    const rows=lamps.map((lamp,i)=>signSample(samplePoint,sampleNormal,sampleEye,lamp.value,sampleDrivingBeam(samplePoint,i)));
+    const results=document.querySelector('#photometry-results');
+    results.replaceChildren(...rows.map((row,i)=>{
+      const tr=document.createElement('tr');
+      const label=document.createElement('th');label.scope='row';label.textContent=i?'Right':'Left';tr.append(label);
+      for(const [key,digits] of [['distance',2],['observation',3],['entrance',2],['illuminance',3],['faceLux',3],['ra',1],['luminance',2]]){
+        const td=document.createElement('td');
+        td.textContent=row[key].toFixed(digits)+(key==='ra'&&row.outside?' *':'');
+        tr.append(td);
+      }
+      return tr;
+    }));
+    document.querySelector('#photometry-total').value=rows.reduce((sum,row)=>sum+row.luminance,0).toFixed(2);
+    sampleDirty=false;
+  }
   function release(){left.clear();right.clear();held.clear();}
-  function reset(){release();driver.reset();driver.s=88;vehicle.reset(driver.s,driver.offset);pitch=0;}
+  function reset(s=routeStart,offset=1.56){release();driver.reset();driver.s=s;driver.offset=offset;vehicle.reset(driver.s,driver.offset);pitch=0;}
   reset();
   function switchMode(){
-    release();walking=!walking;driver.speed=0;driver.wheel=0;pitch=0;
+    leaveStation();release();walking=!walking;driver.speed=0;driver.wheel=0;pitch=0;
+    parked.visible=walking;
+    document.querySelector('#high-beam').disabled=walking;
     if(walking){
       const p=vehicle.state();vehicle.park();driver.s=p.s;driver.offset=p.offset;driver.angle=p.heading-course(p.s).yaw;
+      parked.position.set(p.x,p.y,p.z);
+      parked.quaternion.set(p.qx,p.qy,p.qz,p.qw);parked.rotateY(Math.PI);
+      // Start beside the driver's door so the walking view clears the body.
+      const door=course(driver.s,driver.offset-1.25);
+      const exit=trackPosition(door.x,door.z);
+      driver.s=exit.s;driver.offset=exit.offset;driver.angle=p.heading-course(exit.s).yaw;
     }
+    setParkedOccluder(parked);
     leftPad.dataset.axis=walking?'xy':'x';rightPad.dataset.axis=walking?'xy':'y';
     leftPad.querySelector('.legend').textContent=walking?'Move':'Steer';
     rightPad.querySelector('.legend').textContent=walking?'Look':'Gas / brake';
@@ -123,32 +208,58 @@ async function start(){
     document.querySelector('footer small').textContent=walking?'WASD to move · Arrows to look · E to drive':'WASD to drive · E to walk';
   }
   const reference=document.querySelector('#reference');
-  reference.onchange=()=>{
-    const mode=reference.value;
-    if(!mode)return;
+  function restartReference(mode){
+    referenceMode=mode;
     if(walking)switchMode();
-    lights=true;reset();driver.s=referenceStart;vehicle.reset(referenceStart,driver.offset);
+    lights=true;reset(station??referenceStart);sampleDirty=true;
+    setReferenceWeather(mode);
+    reference.value='';
+  }
+  function setReferenceWeather(mode){
     weather.intensity=.32;surfaceWater.value={Clear:0,Rain:.76,Storm:.98}[mode];
     weather.pack=0;resetGlass({Clear:0,Rain:.32,Storm:1}[mode]);config.exposure=1.16;renderer.toneMappingExposure=1.16;
     config.puddles=.54;coverage.value=.54;config.haze=.021;
     weatherControl.setValue(mode);gui.controllers.forEach(controller=>controller.updateDisplay());
-    reference.value='';
+  }
+  reference.onchange=()=>{if(reference.value){cancelRoute();restartReference(reference.value);}};
+  toggle.onclick=()=>{
+    if(station!==null){leaveStation();return;}
+    if(walking)switchMode();
+    cancelRoute();station=Number(stationChoice.value);
+    panel.hidden=false;toggle.setAttribute('aria-expanded','true');
+    exposureControl.disable();
+    restartReference(referenceMode);
   };
-  document.querySelector('#travel').onclick=switchMode;document.querySelector('#reset').onclick=reset;
+  stationChoice.onchange=()=>{
+    station=Number(stationChoice.value);
+    restartReference(referenceMode);
+  };
+  function toggleLights(){lights=!lights;sampleDirty=true;}
+  function refreshBeam(){
+    const button=document.querySelector('#high-beam');
+    button.setAttribute('aria-pressed',String(high));
+    document.querySelector('#photometry-beam').textContent=high?'Idealized high beam':'Idealized low beam';
+    sampleDirty=true;
+  }
+  function toggleHighBeam(){if(!walking){high=!high;refreshBeam();}}
+  document.querySelector('#high-beam').onclick=toggleHighBeam;
+  document.querySelector('#travel').onclick=toggleDriveMode;
+  function resetToFreeDrive(){cancelRoute();if(walking)switchMode();leaveStation();reset();}
+  document.querySelector('#reset').onclick=resetToFreeDrive;
   function key(e,on){
-    if(on && (gui.domElement.contains(e.target)||e.target===reference))return;
+    if(on && (gui.domElement.contains(e.target)||e.target.closest?.('select,input')))return;
     const k=e.key.toLowerCase();
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
       e.preventDefault();if(on)held.add(k);else held.delete(k);
     }
-    if(on&&!e.repeat){if(k==='e')switchMode();if(k==='f')lights=!lights;if(k==='r')reset();}
+    if(on&&!e.repeat){if(k==='e')toggleDriveMode();if(k==='f')toggleLights();if(k==='b')toggleHighBeam();if(k==='r')resetToFreeDrive();}
   }
   window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));
   window.addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
   const pair=(positive,negative)=>Number(held.has(positive))-Number(held.has(negative));
   const axis=v=>T.MathUtils.clamp(v,-1,1);
-  const lampButton=document.createElement('button');lampButton.textContent='Lights';lampButton.onclick=()=>{lights=!lights;};controls.append(lampButton);
+  const lampButton=document.createElement('button');lampButton.textContent='Lights';lampButton.onclick=toggleLights;controls.append(lampButton);
   let then=0,lastHUD=0,frames=0;
   function frame(now){
     try{
@@ -157,13 +268,20 @@ async function start(){
       const throttle=axis(pair('w','s')+(walking?left.axes.y:right.axes.y+arrowsY));
       const steer=axis(pair('d','a')+left.axes.x+(walking?0:arrowsX));
       if(walking)pitch=T.MathUtils.clamp(pitch+axis(right.axes.y+arrowsY)*1.5*dt,-1.05,1.05);
+      if(station!==null&&(throttle||steer))leaveStation();
+      if(walking?throttle||steer||right.axes.x||arrowsX:throttle||steer){
+        if(notice){notice='';routePrompt();}
+      }
+      let movingCar;
       if(walking){
         driver.step(dt,Math.max(0,throttle),Math.max(0,-throttle),steer,true,axis(right.axes.x+arrowsX));
         const p=course(driver.s,driver.offset);
         rig.position.set(p.x,0,p.z);rig.rotation.set(0,-(p.yaw+driver.angle),0);
       }else{
-        const p=vehicle.update(dt,throttle,steer);
+        const p=station===null?vehicle.update(dt,throttle,steer,surfaceWater.value,snowPack.value):vehicle.state();
+        if(station===null)movingCar=p;
         driver.s=p.s;driver.speed=p.speed;
+        if(route.phase==='return'){route.update(p);if(route.phase==='complete')routePrompt();}
         rig.position.set(p.x,p.y-.49,p.z);
         rig.quaternion.set(p.qx,p.qy,p.qz,p.qw);rig.rotateY(Math.PI);
       }
@@ -173,7 +291,7 @@ async function start(){
       if(walking)camera.getWorldQuaternion(beamRotation);
       lampRight.value.set(1,0,0).applyQuaternion(beamRotation);
       lampUp.value.set(0,1,0).applyQuaternion(beamRotation);
-      flashlight.value=walking?1:0;
+      flashlight.value=walking?1:0;highBeam.value=Number(!walking&&high);
       lamps.forEach((lamp,i)=>{
         lamp.value.set(walking?.23:(i?.69:-.69),walking?1.43:.69,walking?-.25:-1.6);
         rig.localToWorld(lamp.value);
@@ -181,6 +299,15 @@ async function start(){
         axes[i].value.set(0,0,-1).applyQuaternion(flashRotation).applyQuaternion(beamRotation);
         power[i].value=lights&&(!walking||i===0)?1:0;
       });
+      if(route.phase==='inspect'&&lights){
+        inspectionRay.subVectors(samplePoint,lamps[0].value);
+        const distance=inspectionRay.length();
+        if(distance>=1.5&&distance<=12&&inspectionRay.normalize().dot(axes[0].value)>.985
+          &&inspectionRay.dot(sampleNormal)<0){
+          route.inspect(true);notice='';routePrompt();
+        }
+      }
+      if(station!==null&&sampleDirty)updatePhotometry();
       updateStreetlights(rig.position);
       weather.update(dt);refreshWeather();
       if(weather.strike){
@@ -191,6 +318,7 @@ async function start(){
       lightning.intensity=flash*3.2;skyFlash.value=flash;
       if(weather.strike||now-lastAudio>=100){audio.update(weather);lastAudio=now;}
       updateRain(dt,camera,weather);
+      updateSpray(dt,camera,movingCar,surfaceWater.value);
       updateGlass(dt,weather.rain,walking,wipers.value);
       post.render();frames++;
       if(now-lastHUD>600){hud.textContent=(walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps';frames=0;lastHUD=now;}

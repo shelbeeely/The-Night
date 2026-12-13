@@ -5,6 +5,8 @@ const materials = {
   red: {observation:[.2,.5,1], entrance:[5,15,40], rows:[[114,110,20],[80,57,10],[24,15,5]], tail:.19},
   yellow: {observation:[.2,.5], entrance:[4,30], rows:[[50,22],[25,13]], tail:.38}
 };
+// The coastal model maps the bulletin’s signed −5° column to a 5° magnitude.
+export const whiteSheeting = materials.white;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const mix = (a, b, t) => a + (b-a)*t;
 const ramp = (a, b, value) => {
@@ -58,4 +60,21 @@ export function beamTextureData(type) {
     data[index+3] = 255;
   }
   return data;
+}
+
+// Match the GPU's linear filtering of the quantized square-root intensity map.
+export function sampledBeamLux(data, horizontal, vertical, distance, along, power, channel=0) {
+  const {width,height,max} = beamGrid;
+  const u = horizontal/(2*beamGrid.horizontal)+.5;
+  const v = vertical/(2*beamGrid.vertical)+.5;
+  const x = clamp(u*width-.5,0,width-1);
+  const y = clamp(v*height-.5,0,height-1);
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const texel = (col,row) => data[4*(row*width+col)+channel]/255;
+  const right = Math.min(ix+1,width-1), top = Math.min(iy+1,height-1);
+  const encoded = mix(mix(texel(ix,iy),texel(right,iy),x-ix),
+    mix(texel(ix,top),texel(right,top),x-ix),y-iy);
+  const chart = 1-ramp(.47,.5,Math.max(Math.abs(u-.5),Math.abs(v-.5)));
+  return encoded**2*max*power*chart*ramp(0,.1,along)*(1-ramp(105,135,distance))
+    /Math.max(distance**2,.8);
 }

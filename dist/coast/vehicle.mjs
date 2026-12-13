@@ -1,3 +1,4 @@
+import {asphaltHeight,roadRibbon,roadEdge,shoulderHeight,tireGrip} from './road-profile.mjs';
 import {course,wrap,RADIUS,NORTH,SOUTH,STRAIGHT,LENGTH,roadOffset} from './course.mjs';
 
 // Project onto the same analytic oval that generates the road mesh.
@@ -26,7 +27,23 @@ export function makeVehicle(A){
     const info=new A.btRigidBodyConstructionInfo(mass,motion,shape,temp);
     const result=new A.btRigidBody(info);world.addRigidBody(result);A.destroy(info);return result;
   }
-  body(box(170,.5,190),0,30,-.5,0);
+  body(box(170,.5,190),0,30,-.62,0);
+  const roadMesh=new A.btTriangleMesh();
+  const corners=[v(0,0,0),v(0,0,0),v(0,0,0)];
+  for(const [inner,outer,y,crowned] of [
+    [-8,-roadEdge,shoulderHeight,false],[-roadEdge,roadEdge,0,true],[roadEdge,9,shoulderHeight,false]
+  ]){
+    const {vertices,indices}=roadRibbon(inner,outer,y,crowned);
+    for(let i=0;i<indices.length;i+=3){
+      for(let j=0;j<3;j++){
+        const index=indices[i+j]*3;
+        corners[j].setValue(vertices[index],vertices[index+1],vertices[index+2]);
+      }
+      roadMesh.addTriangle(...corners,false);
+    }
+  }
+  corners.forEach(point=>A.destroy(point));
+  body(new A.btBvhTriangleMeshShape(roadMesh,true,true),0,0,0,0);
   // Timber guardrails follow the verge, leaving the entire road width driveable.
   for(const offset of [-7.8,8.1]){
     const count=80;
@@ -50,7 +67,7 @@ export function makeVehicle(A){
   let steering=0,accumulator=0;
   function reset(s,offset){
     const p=course(s,offset),angle=Math.PI-p.yaw;
-    pose.setIdentity();temp.setValue(p.x,.66,p.z);pose.setOrigin(temp);
+    pose.setIdentity();temp.setValue(p.x,.66+(Math.abs(offset)>roadEdge?shoulderHeight:asphaltHeight(p.x,p.z)),p.z);pose.setOrigin(temp);
     rotation.setValue(0,Math.sin(angle/2),0,Math.cos(angle/2));pose.setRotation(rotation);
     chassis.setCenterOfMassTransform(pose);chassis.getMotionState().setWorldTransform(pose);
     temp.setValue(0,0,0);chassis.setLinearVelocity(temp);chassis.setAngularVelocity(temp);chassis.clearForces();
@@ -64,7 +81,7 @@ export function makeVehicle(A){
     return {x,y,z,qx,qy,qz,qw,heading,...trackPosition(x,z),speed:car.getCurrentSpeedKmHour()/3.6};
   }
   const step=1/60;
-  function update(dt,pedal,stick){
+  function update(dt,pedal,stick,wetness=0,snow=0){
     accumulator+=Math.min(dt,.1);
     while(accumulator+1e-9>=step){
       const p=state(),v=p.speed;
@@ -75,6 +92,10 @@ export function makeVehicle(A){
       const opposing=(v>.45&&pedal<0)||(v<-.45&&pedal>0);
       const thrust=opposing?0:pedal*(pedal>=0?2900:1250)*Math.max(0,1-Math.abs(v)/(pedal>=0?23:5));
       for(let i=0;i<4;i++){
+        const angle=p.heading,across=i%2===0?.78:-.78,along=i<2?1.32:-1.32;
+        const x=p.x+Math.cos(angle)*across+Math.sin(angle)*along;
+        const z=p.z+Math.sin(angle)*across-Math.cos(angle)*along;
+        car.getWheelInfo(i).set_m_frictionSlip(tireGrip(roadOffset(x,z),wetness,snow));
         if(i<2)car.setSteeringValue(-steering,i);
         car.applyEngineForce(i>=2?thrust:0,i);
         car.setBrake(opposing?180*Math.abs(pedal):Math.abs(pedal)<.02?3:0,i);

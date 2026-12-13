@@ -3,12 +3,7 @@ import {RADIUS,NORTH,SOUTH,roadOffset} from './course.mjs';
 export const referenceStart=101;
 const wheelTracks=[-2.27,-.82,.82,2.27,0];
 
-export function asphaltHeight(x,z){
-  const offset=roadOffset(x,z);
-  const wheel=wheelTracks.slice(0,4).reduce((depth,track)=>Math.max(depth,.021*Math.exp(-((offset-track)**2)/.048)),0);
-  const serviceCut=.021*Math.exp(-((z+58)**2)/.09);
-  return .052*(1-Math.min(1,Math.abs(offset)/4.7))-wheel-serviceCut;
-}
+export {asphaltHeight} from './road-profile.mjs';
 
 export function drainage(){
   const p=positionWorld.xz;

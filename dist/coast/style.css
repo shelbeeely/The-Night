@@ -10,3 +10,14 @@
 @media(max-height:520px) and (orientation:landscape){header,footer{padding:4px 12px}main{height:calc(100svh - 82px);min-height:0}button{padding:5px 10px}}
 
 #reference{font:inherit;color:inherit;background:#17232d;border:1px solid #435864;border-radius:.3rem;padding:.45rem .6rem}
+
+#photometry{padding:0 clamp(12px,3vw,48px) 18px;font-variant-numeric:tabular-nums}
+#photometry select{font:inherit;color:inherit;background:#17232d;padding:.25rem}
+#photometry p{margin:.45rem 0}
+.photometry-table{overflow-x:auto}
+#photometry table{border-collapse:collapse;text-align:right;font-size:.875rem}
+#photometry th,#photometry td{padding:.35rem .65rem;border-bottom:1px solid #435864;white-space:nowrap}
+
+#route-objective{position:absolute;top:2.7rem;left:8px;z-index:1;max-width:min(36ch,65%);margin:0;padding:.45rem .65rem;border-radius:4px;background:#07131be8;font-size:.875rem;pointer-events:none}
+
+#high-beam[aria-pressed="true"]{border-color:#8edbff;background:#184769}
