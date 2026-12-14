@@ -64,7 +64,7 @@ Use Graphics under the canvas to switch profiles during play. Auto selects Pixel
 
 | Profile | Internal pixel ceiling | FPS target | AO scale / samples | Puddle capture scale | Particle budget |
 | --- | --- | --- | --- | --- | --- |
-| Pixel 10 | 420,000 | 30 | Off | Off | 1,300 |
+| Pixel 10 | 230,400 | 30 | Off | Off | 1,300 |
 | RTX 3060 | 2,073,600 | 30 | 0.50 / 16 | 0.35 | 2,800 |
 | RTX 5070 | 3,686,400 | 30 | 0.65 / 24 | 0.45 | 3,600 |
 

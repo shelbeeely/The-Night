@@ -425,7 +425,7 @@ async function start(){
       updateGlass(dt,weather.rain,walking,wipers.value);
       post.render();
       if(firstFrame){
-        firstFrame=false;status.hidden=true;hud.hidden=false;controls.inert=false;
+        firstFrame=false;status.hidden=true;hud.textContent='Measuring frame rate…';hud.hidden=false;controls.inert=false;
         document.querySelector('#pads').hidden=false;
       }
       if(lastHUD===null)lastHUD=now;

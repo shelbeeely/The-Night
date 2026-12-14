@@ -68,3 +68,12 @@ test('mobile startup uses the light render path even with a saved desktop choice
   assert.deepEqual(startupGraphics('balanced',false,null),{choice:'balanced',lightweight:false});
   assert.ok(graphicsProfiles.pixel.pixels<500000);
 });
+
+test('the Pixel preview uses at most one internal pixel per CSS pixel and caps large viewports',()=>{
+  const profile=graphicsProfiles.pixel;
+  assert.equal(drawingRatio(profile,393,475,2.75,1),1);
+  const width=570,height=688;
+  const ratio=drawingRatio(profile,width,height,2.75,1);
+  assert.ok(ratio<.8);
+  assert.ok(width*height*ratio**2<=230400+.001);
+});
