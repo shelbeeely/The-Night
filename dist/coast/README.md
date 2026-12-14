@@ -60,11 +60,11 @@ Both candela charts are idealized. Use Photometry for per-lamp readings at the t
 
 The Ammo driver uses estimated per-wheel grip for asphalt, gravel, rain, and snow. A 12 m/s scripted braking check stops from dry pavement in about 6.8 m and from saturated pavement in about 11.0 m from brake application. Those distances describe the simulation. Tire spray uses surface wetness and wheel speed as an estimate of available water. Windshield droplets refract the rendered scene in driving mode. Use Lighting lab → Wipers to switch the sweep on or off. Walking clears the windshield pass.
 
-Use Graphics under the canvas to switch profiles during play. Auto selects Pixel 10 for a coarse touch pointer without hover, and RTX 3060 otherwise. It uses pointer behavior rather than identifying the installed GPU. Profile selection is saved on the device.
+Use Graphics under the canvas to switch profiles during play. Auto selects Pixel 10 for a browser reporting mobile or a coarse touch pointer without hover, and RTX 3060 otherwise. It uses pointer behavior rather than identifying the installed GPU. Profile selection is saved on the device.
 
 | Profile | Internal pixel ceiling | FPS target | AO scale / samples | Puddle capture scale | Particle budget |
 | --- | --- | --- | --- | --- | --- |
-| Pixel 10 | 900,000 | 30 | 0.45 / 10 | 0.28 | 2,000 |
+| Pixel 10 | 420,000 | 30 | Off | Off | 1,300 |
 | RTX 3060 | 2,073,600 | 30 | 0.50 / 16 | 0.35 | 2,800 |
 | RTX 5070 | 3,686,400 | 30 | 0.65 / 24 | 0.45 | 3,600 |
 
@@ -91,3 +91,6 @@ Pixel 10 loads six 1K maps (about 1 MB transferred). Both RTX profiles load six 
 The road accumulates estimated local water, loose snow, packed snow and slush. The texture and per-wheel samples come from the same map. Water flows toward lower cells and drains at the verge. Snow moves downwind, accumulates at sheltered edges, compacts under moving tires and melts through slush. Rain impacts are sampled against the road, roof envelopes, dock and car. Wind shifts streaks and spray, and changes the wetting on exposed faces. These are procedural models awaiting matched real-world comparisons.
 
 Use Moon phase, Moon elevation and Cloud coverage for repeatable comparisons. The phase curve uses Krisciunas and Schaefer (1991) and elevation extinction uses Kasten and Young (1989) air mass with an estimated extinction coefficient. The direct and diffuse cloud response remains an approximation. Disable Harbor lights and use the Lights button to isolate the sky. The 30 FPS cap and the original optical coefficients apply to all graphics profiles.
+
+
+The Pixel render path defaults to WebGL2 and uses one scene pass and the windshield composite. It keeps both headlamp profiles, retroreflection, weather state, and rain impacts. It omits ambient occlusion, bloom, planar puddle captures, sky environment baking and moon shadow maps. Four reused spotlights follow the closest harbor fixtures. The desktop path retains the full effects. Use `?graphics=pixel` to explicitly start with the lighter path. Switching between Pixel and desktop rendering on a desktop browser reloads the scene.

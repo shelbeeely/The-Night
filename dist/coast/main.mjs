@@ -1,6 +1,6 @@
 import {advanceRoadWeather,resetRoadWeather,roadWeather} from './road-weather.mjs';
 import {wireFrameCapture} from './frame-capture.mjs';
-import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from './graphics.mjs';
+import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,startupGraphics,targetFps} from './graphics.mjs';
 import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
 import {Weather} from './weather.mjs';
@@ -36,34 +36,56 @@ function stop(title,detail){
   document.querySelector('#pads').hidden=true;renderer?.setAnimationLoop(null);gui?.hide();controls.inert=true;hud.hidden=true;
   status.hidden=false;status.querySelector('h1').textContent=title;status.querySelector('p').textContent=detail;
   if(renderer) renderer.domElement.style.display='none';
+  document.querySelector('#mobile-retry').hidden=false;
 }
 async function start(){
-  if(!navigator.gpu){stop('WebGPU required','This browser does not expose WebGPU here. Open the scene over HTTPS in a WebGPU-enabled browser.');return;}
-  renderer=new T.WebGPURenderer({antialias:false,powerPreference:'high-performance'});
-  // Three r180 installs a WebGL2 recovery callback. Disable it before backend init.
-  renderer._getFallback=null;
-  try{await renderer.init();}catch(e){stop('WebGPU unavailable',e.message);return;}
-  if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU backend required.');
-  renderer.backend.device.lost.then(info=>stop('GPU device lost',info.message||'Reload to request a new WebGPU device.'));
+  const graphicsChoice=document.querySelector('#graphics-profile');
+  let stored;
+  try{stored=localStorage.getItem('alder-inlet-graphics');}catch{}
+  const handheld=navigator.userAgentData?.mobile===true||matchMedia('(pointer: coarse) and (hover: none)').matches;
+  const override=new URLSearchParams(location.search).get('graphics');
+  const {choice,lightweight}=startupGraphics(stored??'auto',handheld,override);
+  if(Object.hasOwn(graphicsProfiles,choice))graphicsChoice.value=choice;
+  const params=new URLSearchParams(location.search);
+  const useWebGL=lightweight&&(params.get('backend')!=='webgpu'||!navigator.gpu);
+  function retryWebGL(){
+    if(!lightweight||useWebGL)return false;
+    const url=new URL(location.href);
+    url.searchParams.set('graphics','pixel');url.searchParams.set('backend','webgl');
+    location.replace(url);
+    return true;
+  }
+  if(!useWebGL&&!navigator.gpu){stop('WebGPU required','This browser does not expose WebGPU here. Open the scene over HTTPS in a WebGPU-enabled browser.');return;}
+  renderer=new T.WebGPURenderer({antialias:false,powerPreference:'high-performance',forceWebGL:useWebGL});
+  if(!useWebGL)renderer._getFallback=null;
+  try{await renderer.init();}catch(e){if(!retryWebGL())stop('Renderer unavailable',e.message);return;}
+  if(!useWebGL&&!renderer.backend.isWebGPUBackend)throw Error('WebGPU backend required.');
+  if(renderer.backend.isWebGPUBackend)renderer.backend.device.lost.then(info=>{
+    if(!retryWebGL())stop('GPU device lost',info.message||'Reload to request a new WebGPU device.');
+  });
+  renderer.domElement.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    stop('Graphics context lost','Reload the page to restart the renderer.');
+  });
   renderer.toneMapping=T.AgXToneMapping;renderer.toneMappingExposure=1.16;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.enabled=!lightweight;renderer.shadowMap.type=T.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.09,750);
   const rig=new T.Group();scene.add(rig);rig.add(camera);
   const direction=uniform(new T.Vector3()),sky=makeSky(direction);scene.add(sky);
   const moon=new T.DirectionalLight(0x9bb6d5,.095), fill=new T.HemisphereLight(0x9ab7d0,0x383335,.11);
-  moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);moon.shadow.normalBias=.025;
+  moon.castShadow=!lightweight;moon.shadow.mapSize.set(1024,1024);moon.shadow.normalBias=.025;
   Object.assign(moon.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:.5,far:180});moon.shadow.camera.updateProjectionMatrix();
   scene.add(moon,moon.target,fill);
   const config={elevation:24,phase:0,moonLux:.24,fixtures:true,cloud:'Weather',puddles:coverage.value,haze:.021,bloom:.25,exposure:1.16};
   function moveMoon(){const e=T.MathUtils.degToRad(config.elevation);direction.value.set(-.36*Math.cos(e),Math.sin(e),-.933*Math.cos(e)).normalize();}
   moveMoon();
   const environment=new T.Scene();environment.add(makeSky(direction));
-  const pmrem=new T.PMREMGenerator(renderer);let env;
-  function bake(){const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
+  const pmrem=lightweight?null:new T.PMREMGenerator(renderer);let env;
+  function bake(){if(!pmrem)return;const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
   bake();scene.environmentIntensity=.55;
   const surfaces=surfaceTextures(renderer);
-  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail}=boulevard(scene,surfaces.maps);
+  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail}=boulevard(scene,surfaces.maps,lightweight);
   const fixtures=scene.children.filter(object=>object.isPointLight||object.isSpotLight);
   const fixtureIntensity=fixtures.map(light=>light.intensity);
   sky.material.fog=true;
@@ -96,7 +118,7 @@ async function start(){
   const pan=new T.Vector3(0,1,0);
   const loaders=assetLoaders(renderer);window.addEventListener('pagehide',()=>loaders.ktx.dispose(),{once:true});
   const wipers=uniform(1);
-  const {post,glow,setAmbientOcclusion}=pipeline(renderer,scene,camera,wipers);
+  const {post,glow,setAmbientOcclusion}=pipeline(renderer,scene,camera,wipers,lightweight);
   gui=new GUI({container:stage,title:'Lighting lab'});gui.close();
   function selectWeather(mode){
     weather.select(mode);audio.cancel();skyFlash.value=0;refreshWeather(true);bake();
@@ -119,14 +141,10 @@ async function start(){
   gui.add(weather,'windSpeed',0,24,.25).name('Wind speed (m/s)');
   gui.add(weather,'windDirection',0,359,1).name('Wind heading (°)');
   gui.add(config,'haze',0,.045,.001).name('Coastal fog').onChange(()=>refreshWeather(true));
-  gui.add(config,'bloom',0,1.4,.01).name('Neon bloom').onChange(v=>glow.strength.value=v);
+  if(!lightweight)gui.add(config,'bloom',0,1.4,.01).name('Neon bloom').onChange(v=>glow.strength.value=v);
   const exposureControl=gui.add(config,'exposure',.25,3,.01).name('AgX exposure').onChange(v=>renderer.toneMappingExposure=v);
-  const graphicsChoice=document.querySelector('#graphics-profile');
   frameCapture=wireFrameCapture();
-  let stored=null;
-  try{stored=localStorage.getItem('alder-inlet-graphics');}catch{}
-  if(Object.hasOwn(graphicsProfiles,stored))graphicsChoice.value=stored;
-  const handheld=matchMedia('(pointer: coarse) and (hover: none)').matches;
+  if(handheld)for(const option of graphicsChoice.options)option.disabled=option.value==='balanced'||option.value==='high';
   const governor=new ResolutionGovernor();
   let graphics,pacingStart=0,pacingFrames=0;
   function resize(){
@@ -149,7 +167,10 @@ async function start(){
   }
   graphicsChoice.onchange=()=>{
     try{localStorage.setItem('alder-inlet-graphics',graphicsChoice.value);}catch{}
-    applyGraphics();
+    const next=startupGraphics(graphicsChoice.value,handheld,null);
+    if(next.lightweight!==lightweight||override){
+      const url=new URL(location.href);url.searchParams.delete('graphics');url.searchParams.delete('backend');location.replace(url);
+    }else applyGraphics();
   };
   new ResizeObserver(()=>{resetPacing();resize();}).observe(stage);
   applyGraphics();
@@ -322,7 +343,7 @@ async function start(){
   const axis=v=>T.MathUtils.clamp(v,-1,1);
   const lampButton=document.createElement('button');lampButton.textContent='Lights';lampButton.onclick=toggleLights;controls.append(lampButton);
   const limiter=new FrameLimiter();
-  let then=null,lastHUD=null,frames=0;
+  let then=null,lastHUD=null,frames=0,firstFrame=true;
   document.addEventListener('visibilitychange',()=>{
     limiter.reset();then=null;lastHUD=null;frames=0;
   });
@@ -403,11 +424,15 @@ async function start(){
       updateSpray(dt,camera,movingCar,roadWeather,weather);
       updateGlass(dt,weather.rain,walking,wipers.value);
       post.render();
+      if(firstFrame){
+        firstFrame=false;status.hidden=true;hud.hidden=false;controls.inert=false;
+        document.querySelector('#pads').hidden=false;
+      }
       if(lastHUD===null)lastHUD=now;
       else frames++;
       if(frameCapture.active){
         frameCapture.frame(now,{
-          profile:graphics.label,weather:weather.mode,
+          profile:graphics.label,backend:useWebGL?'WebGL2':'WebGPU',weather:weather.mode,
           mode:station!==null?'photometry':walking?'walk':'drive',
           phase:route.phase,scale:Math.round(governor.scale*100),
           width:renderer.domElement.width,height:renderer.domElement.height
@@ -417,12 +442,13 @@ async function start(){
       else pacingFrames++;
       const seconds=(now-pacingStart)/1000;
       if(seconds>=1.2){
-        if(seconds<=2 && governor.sample(pacingFrames/seconds,seconds,targetFps))resize();
+        if(governor.sample(pacingFrames/seconds,Math.min(seconds,2.4),targetFps))resize();
         pacingStart=now;pacingFrames=0;
       }
       if(now-lastHUD>=1000){hud.textContent=(route.phase==='reboard'?Math.hypot(rig.position.x-access.x,rig.position.z-access.z).toFixed(1)+' m to car':walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}
     }catch(e){console.error(e);stop('Rendering stopped',e.message);}
   }
-  document.querySelector('#pads').hidden=false;status.hidden=true;hud.hidden=false;controls.inert=false;renderer.setAnimationLoop(frame);
+  status.querySelector('p').textContent='Rendering the first frame…';
+  renderer.setAnimationLoop(frame);
 }
 start().catch(e=>{console.error(e);stop('Scene initialization failed',e.message);});

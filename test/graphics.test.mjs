@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from '../dist/coast/graphics.mjs';
+import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,startupGraphics,targetFps} from '../dist/coast/graphics.mjs';
 
 test('auto uses the handheld profile on touch devices and balanced on desktop',()=>{
   assert.equal(graphicsProfile('auto',true),graphicsProfiles.pixel);
@@ -59,4 +59,12 @@ test('rounded 60 Hz callbacks and a long pause do not accumulate frame debt',()=
   assert.equal(limiter.allow(10001),false);
   limiter.reset();
   assert.equal(limiter.allow(10002),true);
+});
+
+
+test('mobile startup uses the light render path even with a saved desktop choice',()=>{
+  assert.deepEqual(startupGraphics('high',true,null),{choice:'pixel',lightweight:true});
+  assert.deepEqual(startupGraphics('high',false,'pixel'),{choice:'pixel',lightweight:true});
+  assert.deepEqual(startupGraphics('balanced',false,null),{choice:'balanced',lightweight:false});
+  assert.ok(graphicsProfiles.pixel.pixels<500000);
 });

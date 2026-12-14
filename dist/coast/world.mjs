@@ -76,10 +76,10 @@ function deckBoard(){
   return geometry;
 }
 
-export function boulevard(scene,maps){
+export function boulevard(scene,maps,lightweight=false){
   const haze=uniform(.021),roadLights=[];
   scene.fogNode=harborFog(haze);
-  const {material:asphalt,setReflectionScale}=wetRoad(scene,maps.asphalt);
+  const {material:asphalt,setReflectionScale}=wetRoad(scene,maps.asphalt,!lightweight);
   scene.add(ribbon(-roadEdge,roadEdge,0,asphalt),ribbon(-8,-roadEdge,shoulderHeight,physical(0x49474a,.64,'mineral')),ribbon(roadEdge,9,shoulderHeight,physical(0x454344,.64,'mineral')));
   const land=new T.Mesh(new T.PlaneGeometry(165,300),physical(0x272e28,.64,'mineral'));land.rotation.x=-Math.PI/2;land.position.set(46,-.16,0);land.receiveShadow=true;scene.add(land);
   const sea=new T.Mesh(new T.PlaneGeometry(850,950,120,80),physical(0x102d38,.17,'water'));
@@ -139,7 +139,7 @@ export function boulevard(scene,maps){
       shutters.push([x-5.09,2,z+j*2.5,.075,1.65,.075]);
     }
     const neon=i%2?cyan:rose;if(i%4===0 || i===5)neon.push([x-5.12,h-.45,z,.12,.16,9.7]);
-    if(i%3===0){const light=new T.PointLight(i%2?0xeeb678:0x88bfbc,110,26,2);light.position.set(x-6,3,z);scene.add(light);}
+    if(!lightweight&&i%3===0){const light=new T.PointLight(i%2?0xeeb678:0x88bfbc,110,26,2);light.position.set(x-6,3,z);scene.add(light);}
   }
   scatter(scene,box,beadPaint('yellow'),dashes,false);
   scatter(scene,box,beadPaint('white'),edgeLines,false);scatter(scene,box,physical(0x58636b),poles);
@@ -227,5 +227,5 @@ export function boulevard(scene,maps){
     deck.geometry=detail===0?box:boardGeometry;
     for(const mesh of [trees,shoreline,deck])mesh.boundingSphere=null;
   }
-  return {dockSign,setMeshDetail,setReflectionScale,density:haze,updateStreetlights:followRoadLights(roadLights)};
+  return {dockSign,setMeshDetail,setReflectionScale,density:haze,updateStreetlights:followRoadLights(roadLights,scene,lightweight)};
 }

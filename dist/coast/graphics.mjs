@@ -1,7 +1,7 @@
 // Pixel counts refer to the internal drawing buffer, before display scaling.
 export const targetFps=30;
 export const graphicsProfiles={
-  pixel:{label:'Pixel 10',pixels:900000,dpr:1.5,aoScale:.45,aoSamples:10,reflection:.28,particles:2000,textureSize:1024,meshDetail:0},
+  pixel:{label:'Pixel 10',pixels:420000,dpr:1.25,aoScale:0,aoSamples:0,reflection:0,particles:1300,textureSize:1024,meshDetail:0},
   balanced:{label:'RTX 3060',pixels:2073600,dpr:1.75,aoScale:.5,aoSamples:16,reflection:.35,particles:2800,textureSize:2048,meshDetail:1},
   high:{label:'RTX 5070',pixels:3686400,dpr:2,aoScale:.65,aoSamples:24,reflection:.45,particles:3600,textureSize:2048,meshDetail:2}
 };
@@ -9,6 +9,12 @@ export const graphicsProfiles={
 export function graphicsProfile(choice,handheld){
   const key=Object.hasOwn(graphicsProfiles,choice)?choice:handheld?'pixel':'balanced';
   return graphicsProfiles[key];
+}
+
+export function startupGraphics(choice,handheld,override){
+  const selected=Object.hasOwn(graphicsProfiles,override)?override:choice;
+  const lightweight=handheld||selected==='pixel';
+  return {choice:lightweight?'pixel':selected,lightweight};
 }
 
 export function drawingRatio(profile,width,height,dpr,scale){

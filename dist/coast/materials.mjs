@@ -6,7 +6,7 @@ export const coverage=uniform(.54);
 export function standingWater(){
   return smoothstep(.12,.65,localConditions().r).mul(coverage.mul(1.7).min(1));
 }
-export function wetRoad(scene,maps){
+export function wetRoad(scene,maps,planar=true){
   const p=positionWorld.xz;
   const condition=localConditions(),wet=standingWater();
   const damp=smoothstep(.005,.12,condition.r.add(condition.a));
@@ -22,20 +22,22 @@ export function wetRoad(scene,maps){
   m.clearcoatRoughnessNode=mix(.3,.05,wet);
   // Reflect actual facades and emissive fixtures into a quarter-width planar capture.
   // Schlick weighting keeps the reflection strongest at grazing angles.
-  const mirror=reflector({resolutionScale:.35});
-  mirror.target.rotation.x=-Math.PI/2;scene.add(mirror.target);
   const slope=impactSlope(p).mul(wet);
   m.clearcoatNormalNode=vec3(slope.x,.95,slope.y).normalize().transformDirection(cameraViewMatrix);
-  mirror.uvNode=mirror.uvNode.add(slope.mul(.009));
-  const facing=normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs();
-  const fresnel=float(1).sub(facing).pow(5).mul(.98).add(.02);
-  m.emissiveNode=mirror.rgb.mul(wet,fresnel,.72);
+  const mirror=planar?reflector({resolutionScale:.35}):null;
+  if(mirror){
+    mirror.target.rotation.x=-Math.PI/2;scene.add(mirror.target);
+    mirror.uvNode=mirror.uvNode.add(slope.mul(.009));
+    const facing=normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs();
+    const fresnel=float(1).sub(facing).pow(5).mul(.98).add(.02);
+    m.emissiveNode=mirror.rgb.mul(wet,fresnel,.72);
+  }
   const snow=condition.g.mul(4).add(condition.b.mul(3),condition.a).clamp(0,1);
   m.colorNode=mix(m.colorNode,vec3(.74,.81,.89),snow);
   m.roughnessNode=mix(m.roughnessNode,.89,snow);
   m.clearcoatNode=m.clearcoatNode.mul(float(1).sub(snow));
-  m.emissiveNode=m.emissiveNode.mul(float(1).sub(snow));
-  return {material:m,setReflectionScale(scale){mirror.reflector.resolutionScale=scale;}};
+  if(m.emissiveNode)m.emissiveNode=m.emissiveNode.mul(float(1).sub(snow));
+  return {material:m,setReflectionScale(scale){if(mirror)mirror.reflector.resolutionScale=scale;}};
 }
 export function physical(color,roughness=.64,surface='sealed'){
   const m=new T.MeshPhysicalNodeMaterial({color,roughness});

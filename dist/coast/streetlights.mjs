@@ -15,8 +15,10 @@ export function addRoadLight(scene,x,z,targetX,targetZ){
   return light;
 }
 
-export function followRoadLights(lights){
+export function followRoadLights(lights,scene,lightweight){
   const ranked=lights.map(light=>({light,distance:0}));
+  const proxies=lightweight?nearby.map(()=>addRoadLight(scene,0,0,0,0)):[];
+  if(lightweight)for(const light of lights)scene.remove(light,light.target);
   return position=>{
     for(const entry of ranked)entry.distance=entry.light.position.distanceToSquared(position);
     ranked.sort((a,b)=>a.distance-b.distance);
@@ -24,6 +26,10 @@ export function followRoadLights(lights){
       const light=ranked[i].light;
       slot.origin.value.copy(light.position);
       slot.axis.value.subVectors(light.target.position,light.position).normalize();
+      if(lightweight){
+        proxies[i].position.copy(light.position);
+        proxies[i].target.position.copy(light.target.position);
+      }
     });
   };
 }
