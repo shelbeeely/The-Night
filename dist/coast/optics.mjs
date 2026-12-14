@@ -5,7 +5,8 @@ import {physical,standingWater} from './materials.mjs';
 
 import {lamps,lampLux} from './headlamps.mjs';
 import {signReturnNode} from './sign-photometry.mjs';
-import {surfaceWater,snowPack} from './rain.mjs';
+import {localConditions} from './road-weather.mjs';
+import {surfaceWater} from './rain.mjs';
 
 // Sign sheeting, painted beads and raised prisms have independent angular lobes.
 function film(base,width,gain,kind="sign",whiteMask){
@@ -20,10 +21,11 @@ function film(base,width,gain,kind="sign",whiteMask){
     sum=sum.add(illuminance.mul(ret,entrance,gain));
     if(whiteMask)whiteReturn=whiteReturn.add(signReturnNode(L,V,normalWorld,illuminance));
   }
+  const conditions=localConditions();
   const waterLoss=kind==='paint'
-    ?float(1).sub(surfaceWater.mul(.40)).mul(float(1).sub(standingWater().mul(.92)))
+    ?float(1).sub(conditions.r.mul(1.6).min(.40)).mul(float(1).sub(standingWater().mul(.92)))
     :float(1).sub(surfaceWater.mul(kind==='marker'?.08:.14));
-  m.colorNode=base;m.emissiveNode=base.mul(sum,waterLoss,float(1).sub(snowPack.mul(kind==='sign'?0:.88)));
+  m.colorNode=base;m.emissiveNode=base.mul(sum,waterLoss,kind==='sign'?float(1):float(1).sub(conditions.g.add(conditions.b,conditions.a).mul(kind==='marker'?4:12).min(.96)));
   // 3M DG³ Table A Interstate Green (4097) minima are 10% of white
   // at each tabulated geometry. The model shares the same estimated tails.
   // Display scale maps modeled luminance into scene exposure.

@@ -7,7 +7,7 @@ export const rainfall=uniform(.32);
  // while the water already on the scenery evaporates more slowly.
 export const surfaceWater=uniform(.76);
 export const snowPack=uniform(0);
-const clock=uniform(0);
+const clock=uniform(0),rainWindX=uniform(0),rainWindZ=uniform(0);
 const phase=cell=>cell.dot(vec2(127.1,311.7)).sin().mul(4375.5453).fract();
 
 // Use a tangent frame in world metres so differently sized meshes have the same
@@ -22,7 +22,8 @@ const surfaces={
 export function wetSurface(material){
   const profile=surfaces[material.userData.rainSurface || 'sealed'];
   const n=normalWorldGeometry;
-  const exposure=smoothstep(-.52,.86,n.y).mul(.90).add(.10);
+  const windward=n.x.mul(rainWindX).add(n.z.mul(rainWindZ)).negate().clamp(0,1);
+  const exposure=smoothstep(-.52,.86,n.y).mul(.8).add(.10,windward.mul(.35)).min(1);
   const wet=surfaceWater.mul(exposure);
   const base=material.colorNode || materialColor;
   const dryRoughness=material.roughnessNode || materialRoughness;
@@ -73,11 +74,12 @@ export function impactSlope(p){
 
 export function makeRain(scene){
   const updateParticles=precipitation(scene);
-  return function update(dt,camera,w,particleBudget){
+  return function update(dt,camera,w,particleBudget,car){
     rainfall.value=w.rain;snowPack.value=w.pack;
+    rainWindX.value=w.windX/12;rainWindZ.value=w.windZ/12;
     const target=1-Math.exp(-4.5*w.rain);
     const seconds=target>surfaceWater.value?8:52;
     surfaceWater.value+=(target-surfaceWater.value)*(-Math.expm1(-dt/seconds));
-    clock.value+=dt;updateParticles(dt,camera,w,particleBudget);
+    clock.value+=dt;updateParticles(dt,camera,w,particleBudget,car);
   };
 }

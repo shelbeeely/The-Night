@@ -3,7 +3,7 @@ import {roadRibbon,roadEdge,shoulderHeight} from './road-profile.mjs';
 import {routeStart,dockTurnout,turnoutOffset} from './night-drive.mjs';
 import {asphaltHeight} from './road-surface.mjs';
 import {lightSurface} from './headlamps.mjs';
-import {addRoadLight,followRoadLights,harborFog} from './streetlights.mjs';
+import {addRoadLight,followRoadLights,harborFog,fixturePower} from './streetlights.mjs';
 import {wetSurface,impactSlope} from './rain.mjs';
 import {beadPaint,addSigns,raisedReflector} from './optics.mjs';
 import * as T from 'three/webgpu';
@@ -30,7 +30,7 @@ function scatter(scene,g,m,poses,shadows=true){
   mesh.castShadow=shadows;mesh.receiveShadow=true;scene.add(mesh);return mesh;
 }
 function luminous(hex,intensity){
-  const m=physical(hex,.32);m.emissive.set(hex);m.emissiveIntensity=intensity;return m;
+  const m=physical(hex,.32);m.emissiveNode=color(hex).mul(intensity,fixturePower);return m;
 }
 // Seven overlapping whorls give each spruce an irregular, drooping outline.
 function spruce(branches){

@@ -36,7 +36,7 @@ The bundled Ammo.js WebAssembly build comes from the Three.js r180 examples dist
 
 The Seattle-inspired default uses fine, slow-falling drizzle, a low cloud deck and small impact rings. Drops show most clearly around lights. Raising intensity lengthens the streaks and increases their fall speed and ripple amplitude.
 
-Lighting lab → Rain intensity adjusts the airborne streak count, surface beading and puddle impacts. Walk up to a green sign with the flashlight on to inspect the clearcoat highlights. Vertical faces have pinned beads and intermittent sliding drops. In puddles, expanding impact rings perturb the clearcoat normal and the planar reflection lookup. The existing Puddle coverage control adjusts the water footprint independently.
+Lighting lab → Rain (mm/h) sets precipitation independently from wind speed and heading. Walk up to a green sign with the flashlight on to inspect the clearcoat highlights. Vertical faces have pinned beads and intermittent sliding drops. In puddles, expanding impact rings perturb the clearcoat normal and the planar reflection lookup. The existing Puddle coverage control adjusts the water footprint independently.
 
 The effects in `rain.mjs` use a shared instanced precipitation draw for precipitation and procedural surface shaders. The camera frustum determines where particles are recycled. Active particles fall in world space. The headlamp beam and nearby streetlight beams modulate streak visibility. Droplet geometry and impact timing are visual approximations rather than a fluid simulation. Shader derivatives fade subpixel detail at a distance.
 
@@ -46,7 +46,7 @@ Coastal fog adjusts the density of slowly drifting, ground-hugging harbor fog in
 
 ## Weather controls
 
-Open Lighting lab → Weather to choose Clear, Rain, Storm or Snow. Seattle drizzle is the initial Rain setting. Storm drives the same particle pool harder and adds directional lightning, denser fog and thunder delayed by strike distance. Enable Weather audio to hear it. Lightning flashes have a separate switch and start disabled when the browser requests reduced motion.
+Open Lighting lab → Weather to choose Clear, Drizzle (0.5 mm/h), Rain (4 mm/h), Storm (20 mm/h), or Snow. Drizzle is the initial setting. Storm drives the same particle pool harder and adds directional lightning, denser fog and thunder delayed by strike distance. Enable Weather audio to hear it. Lightning flashes have a separate switch and start disabled when the browser requests reduced motion.
 
 Snow begins calm, builds over six seconds, blows for fifteen and eases over eight, following a twelve-second calm interval. The snowpack builds independently and melts after changing weather. The road, shoulders, rocks, roofs and foliage shade the settled snow in their existing materials. Wet puddles retain the existing short-lived procedural impact rings.
 
@@ -86,3 +86,8 @@ The source images are CC0 from Poly Haven. Alder Inlet ships WebP albedo and Ope
 - Cracked shoreline rock. https://polyhaven.com/a/rock_boulder_cracked
 
 Pixel 10 loads six 1K maps (about 1 MB transferred). Both RTX profiles load six 2K maps (about 4.6 MB transferred) and use beveled dock planks. The RTX 5070 profile also increases spruce branch and shoreline rock tessellation above the RTX 3060 profile. Changing profiles swaps the texture resolution and mesh detail in place. Road collision geometry and the 30 FPS adaptive-resolution target are shared across profiles.
+
+
+The road accumulates estimated local water, loose snow, packed snow and slush. The texture and per-wheel samples come from the same map. Water flows toward lower cells and drains at the verge. Snow moves downwind, accumulates at sheltered edges, compacts under moving tires and melts through slush. Rain impacts are sampled against the road, roof envelopes, dock and car. Wind shifts streaks and spray, and changes the wetting on exposed faces. These are procedural models awaiting matched real-world comparisons.
+
+Use Moon phase, Moon elevation and Cloud coverage for repeatable comparisons. The phase curve uses Krisciunas and Schaefer (1991) and elevation extinction uses Kasten and Young (1989) air mass with an estimated extinction coefficient. The direct and diffuse cloud response remains an approximation. Disable Harbor lights and use the Lights button to isolate the sky. The 30 FPS cap and the original optical coefficients apply to all graphics profiles.

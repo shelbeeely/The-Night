@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import {cameraPosition,color,exp,float,fog,positionWorld,smoothstep,time,uniform,vec3} from 'three/tsl';
 
+export const fixturePower=uniform(1);
 const angle=1.12, penumbra=.32;
 const nearby=Array.from({length:4},()=>({
   origin:uniform(new T.Vector3()),axis:uniform(new T.Vector3(0,-1,0))
@@ -36,7 +37,7 @@ function beamAt(p,slot){
 export function roadLightAt(p){
   let sum=float(0);
   for(const slot of nearby)sum=sum.add(beamAt(p,slot));
-  return sum.min(1);
+  return sum.min(1).mul(fixturePower);
 }
 
 export function harborFog(density){
@@ -64,6 +65,6 @@ export function harborFog(density){
     amber=amber.add(source.mul(smoothstep(0,4,distance),exp(along.mul(density).negate())));
   }
   // Keep scattered light additive and proportional to aerosol density.
-  const glow=amber.mul(density,3.4);
+  const glow=amber.mul(density,3.4,fixturePower);
   return fog(color(0x4a5864).add(vec3(1,.55,.23).mul(glow.div(amount.max(.001)))),amount);
 }

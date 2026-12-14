@@ -1,10 +1,11 @@
+import {advanceRoadWeather,resetRoadWeather,roadWeather} from './road-weather.mjs';
 import {wireFrameCapture} from './frame-capture.mjs';
 import {FrameLimiter,ResolutionGovernor,drawingRatio,graphicsProfile,graphicsProfiles,targetFps} from './graphics.mjs';
 import * as T from 'three/webgpu';
 import {updateGlass,resetGlass} from './windshield.mjs';
 import {Weather} from './weather.mjs';
 import {weatherAudio} from './weather-audio.mjs';
-import {makeRain,surfaceWater,snowPack} from './rain.mjs';
+import {makeRain,surfaceWater} from './rain.mjs';
 import {uniform} from 'three/tsl';
 import {makeVehicle,trackPosition} from './vehicle.mjs';
 import {attachStick} from './sticks.mjs';
@@ -12,7 +13,9 @@ import GUI from 'three/addons/libs/lil-gui.module.min.js';
 import {surfaceTextures} from './surface-textures.mjs';
 import {boulevard} from './world.mjs';
 import {coverage} from './materials.mjs';
-import {makeSky,skyFlash,cloudAmount} from './sky.mjs';
+import {lunarLight} from './moonlight.mjs';
+import {fixturePower} from './streetlights.mjs';
+import {makeSky,skyFlash,cloudAmount,moonPhase,moonAltitude,moonTransmission,moonFlux,cloudOffset} from './sky.mjs';
 import {pipeline} from './pipeline.mjs';
 import {assetLoaders} from './loaders.mjs';
 import {Driver,course,wrap,LENGTH} from './course.mjs';
@@ -52,7 +55,7 @@ async function start(){
   moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);moon.shadow.normalBias=.025;
   Object.assign(moon.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:.5,far:180});moon.shadow.camera.updateProjectionMatrix();
   scene.add(moon,moon.target,fill);
-  const config={elevation:14,moonLux:moon.intensity,puddles:coverage.value,haze:.021,bloom:.25,exposure:1.16};
+  const config={elevation:24,phase:0,moonLux:.24,fixtures:true,cloud:'Weather',puddles:coverage.value,haze:.021,bloom:.25,exposure:1.16};
   function moveMoon(){const e=T.MathUtils.degToRad(config.elevation);direction.value.set(-.36*Math.cos(e),Math.sin(e),-.933*Math.cos(e)).normalize();}
   moveMoon();
   const environment=new T.Scene();environment.add(makeSky(direction));
@@ -61,22 +64,34 @@ async function start(){
   bake();scene.environmentIntensity=.55;
   const surfaces=surfaceTextures(renderer);
   const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail}=boulevard(scene,surfaces.maps);
+  const fixtures=scene.children.filter(object=>object.isPointLight||object.isSpotLight);
+  const fixtureIntensity=fixtures.map(light=>light.intensity);
   sky.material.fog=true;
   const weather=new Weather(),audio=weatherAudio();
   const lightning=new T.DirectionalLight(0xe8eeff,0);
   scene.add(lightning,lightning.target);
-  const options={weather:'Rain',sound:false,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches};
-  let lastLook=NaN,lastAudio=-1;
+  const options={weather:'Drizzle',sound:false,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+  let lastLook=NaN,lastAudio=-1,cloudTime=0,skyBakeAt=0;
   function refreshWeather(force=false){
     const look=weather.gust+weather.pack;
+    const mode=weather.mode;
+    const cloud={Clear:.06,Drizzle:.57,Rain:.75,Storm:.96,Snow:.82}[mode];
+    const amount={Clear:0,Broken:.47,Overcast:1}[config.cloud]??cloud;
+    const opening=.5+.32*Math.sin(cloudTime*.11)+.18*Math.sin(cloudTime*.23);
+    const depth=amount**2*7*(.28+.72*opening);
+    const light=lunarLight(config.phase,config.elevation,depth,config.moonLux);
+    cloudAmount.value=amount;
+    moonPhase.value=config.phase*Math.PI/180;moonAltitude.value=config.elevation>0?1:0;
+    moonTransmission.value=light.transmission;
+    moonFlux.value=light.phaseFlux;
+    moon.intensity=light.directLux;
+    fill.intensity=.018+light.diffuseLux;
     if(!force && Math.abs(lastLook-look)<.006)return;
     lastLook=look;
-    const mode=weather.mode;
-    cloudAmount.value={Clear:.15,Rain:1,Storm:1.25,Snow:1.12}[mode];
-    density.value=config.haze*({Clear:.35,Rain:1,Storm:1.8,Snow:1.15+weather.gust*2.8}[mode]);
-    moon.intensity=config.moonLux*({Clear:1.7,Rain:1,Storm:.46,Snow:.85-.38*weather.gust}[mode]);
+    density.value=config.haze*({Clear:.35,Drizzle:.8,Rain:1,Storm:1.8,Snow:1.15+weather.gust*2.8}[mode]);
   }
   const updateRain=makeRain(scene),updateSpray=tireSpray(scene);
+  resetRoadWeather(.24);
   const beamRotation=new T.Quaternion(),flashRotation=new T.Quaternion();
   const pan=new T.Vector3(0,1,0);
   const loaders=assetLoaders(renderer);window.addEventListener('pagehide',()=>loaders.ktx.dispose(),{once:true});
@@ -86,14 +101,23 @@ async function start(){
   function selectWeather(mode){
     weather.select(mode);audio.cancel();skyFlash.value=0;refreshWeather(true);bake();
   }
-  const weatherControl=gui.add(options,'weather',['Clear','Rain','Storm','Snow']).name('Weather').onChange(selectWeather);
+  const weatherControl=gui.add(options,'weather',['Clear','Drizzle','Rain','Storm','Snow']).name('Weather').onChange(selectWeather);
   gui.add(options,'sound').name('Weather audio').onChange(on=>audio.toggle(on).catch(console.error));
   gui.add(wipers,'value',{On:1,Off:0}).name('Wipers');
   gui.add(options,'flashes').name('Lightning flashes');
-  gui.add(config,'elevation',3,80,.5).name('Moon elevation (°)').onChange(moveMoon).onFinishChange(bake);
-  gui.add(config,'moonLux',0,1,.01).name('Moonlight (lux)').onChange(()=>refreshWeather(true));
+  function refreshSky(){refreshWeather(true);bake();}
+  gui.add(config,'elevation',-15,85,.5).name('Moon elevation (°)').onChange(moveMoon).onFinishChange(refreshSky);
+  gui.add(config,'phase',{Full:0,Quarter:90,Moonless:180}).name('Moon phase').onChange(refreshSky);
+  gui.add(config,'cloud',['Weather','Clear','Broken','Overcast']).name('Cloud coverage').onChange(refreshSky);
+  gui.add(config,'fixtures').name('Harbor lights').onChange(on=>{
+    fixturePower.value=Number(on);
+    fixtures.forEach((light,i)=>{light.intensity=on?fixtureIntensity[i]:0;});
+  });
+  refreshWeather(true);
   gui.add(config,'puddles',0,1,.01).name('Puddle coverage').onChange(v=>coverage.value=v);
-  gui.add(weather,'intensity',0,1,.01).name('Rain intensity');
+  gui.add(weather,'rainSetting',0,40,.1).name('Rain (mm/h)').listen();
+  gui.add(weather,'windSpeed',0,24,.25).name('Wind speed (m/s)');
+  gui.add(weather,'windDirection',0,359,1).name('Wind heading (°)');
   gui.add(config,'haze',0,.045,.001).name('Coastal fog').onChange(()=>refreshWeather(true));
   gui.add(config,'bloom',0,1.4,.01).name('Neon bloom').onChange(v=>glow.strength.value=v);
   const exposureControl=gui.add(config,'exposure',.25,3,.01).name('AgX exposure').onChange(v=>renderer.toneMappingExposure=v);
@@ -251,10 +275,12 @@ async function start(){
     reference.value='';
   }
   function setReferenceWeather(mode){
-    weather.intensity=.32;surfaceWater.value={Clear:0,Rain:.76,Storm:.98}[mode];
+    resetRoadWeather({Clear:0,Rain:.65,Storm:2.6}[mode]);
+    cloudTime=0;cloudOffset.value.set(0,0,0);
+    surfaceWater.value={Clear:0,Rain:.76,Storm:.98}[mode];
     weather.pack=0;resetGlass({Clear:0,Rain:.32,Storm:1}[mode]);config.exposure=1.16;renderer.toneMappingExposure=1.16;
     config.puddles=.54;coverage.value=.54;config.haze=.021;
-    weatherControl.setValue(mode);gui.controllers.forEach(controller=>controller.updateDisplay());
+    weatherControl.setValue(mode==='Rain'?'Drizzle':mode);gui.controllers.forEach(controller=>controller.updateDisplay());
   }
   reference.onchange=()=>{if(reference.value){cancelRoute();restartReference(reference.value);}};
   toggle.onclick=()=>{
@@ -327,7 +353,7 @@ async function start(){
         driver.speed=dt>0?Math.hypot(p.x-previous.x,p.z-previous.z)/dt:0;
         rig.position.set(p.x,walkHeight,p.z);rig.rotation.set(0,-heading,0);
       }else{
-        const p=station===null?vehicle.update(dt,throttle,steer,surfaceWater.value,snowPack.value):vehicle.state();
+        const p=station===null?vehicle.update(dt,throttle,steer,0,0,roadWeather):vehicle.state();
         if(station===null)movingCar=p;
         driver.s=p.s;driver.speed=p.speed;
         if(route.phase==='return'){route.update(p);if(route.phase==='complete')routePrompt();}
@@ -358,7 +384,13 @@ async function start(){
       }
       if(station!==null&&sampleDirty)updatePhotometry();
       updateStreetlights(rig.position);
-      weather.update(dt);refreshWeather();
+      weather.update(dt);
+      const drift=Math.hypot(weather.windX,weather.windZ);
+      cloudTime+=dt*drift;
+      cloudOffset.value.x+=dt*weather.windX*.012;
+      cloudOffset.value.z+=dt*weather.windZ*.012;
+      refreshWeather();
+      if(drift>.1&&now-skyBakeAt>8000){bake();skyBakeAt=now;}
       if(weather.strike){
         lightning.target.position.copy(rig.position);
         lightning.position.set(Math.sin(weather.bearing)*60,38,Math.cos(weather.bearing)*60).add(rig.position);
@@ -366,8 +398,9 @@ async function start(){
       const flash=options.flashes?weather.flash:0;
       lightning.intensity=flash*3.2;skyFlash.value=flash;
       if(weather.strike||now-lastAudio>=100){audio.update(weather);lastAudio=now;}
-      updateRain(dt,camera,weather,graphics.particles);
-      updateSpray(dt,camera,movingCar,surfaceWater.value);
+      advanceRoadWeather(dt,weather);
+      updateRain(dt,camera,weather,graphics.particles,walking?parkedState:movingCar);
+      updateSpray(dt,camera,movingCar,roadWeather,weather);
       updateGlass(dt,weather.rain,walking,wipers.value);
       post.render();
       if(lastHUD===null)lastHUD=now;

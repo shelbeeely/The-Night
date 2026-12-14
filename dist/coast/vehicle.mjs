@@ -82,7 +82,8 @@ export function makeVehicle(A){
     return {x,y,z,qx,qy,qz,qw,heading,...trackPosition(x,z),speed:car.getCurrentSpeedKmHour()/3.6};
   }
   const step=1/60;
-  function update(dt,pedal,stick,wetness=0,snow=0){
+  const local=new Float32Array(4);
+  function update(dt,pedal,stick,wetness=0,snow=0,surface){
     accumulator+=Math.min(dt,.1);
     while(accumulator+1e-9>=step){
       const p=state(),v=p.speed;
@@ -96,10 +97,18 @@ export function makeVehicle(A){
         const angle=p.heading,across=i%2===0?.78:-.78,along=i<2?1.32:-1.32;
         const x=p.x+Math.cos(angle)*across+Math.sin(angle)*along;
         const z=p.z+Math.sin(angle)*across-Math.cos(angle)*along;
-        car.getWheelInfo(i).set_m_frictionSlip(tireGrip(roadOffset(x,z),wetness,snow));
+        let resistance=0;
+        if(surface){
+          surface.sample(x,z,local);
+          const grip=tireGrip(roadOffset(x,z),Math.min(1,local[0]*4+local[3]*2),
+            Math.min(1,local[1]*2+local[2]*1.65));
+          car.getWheelInfo(i).set_m_frictionSlip(grip);
+          resistance=Math.min(1,Math.abs(v))*(local[1]*12+local[2]*5+local[3]*9);
+          if(Math.abs(p.speed)>.35)surface.compact(x,z,step);
+        }else car.getWheelInfo(i).set_m_frictionSlip(tireGrip(roadOffset(x,z),wetness,snow));
         if(i<2)car.setSteeringValue(-steering,i);
         car.applyEngineForce(i>=2?thrust:0,i);
-        car.setBrake(opposing?180*Math.abs(pedal):Math.abs(pedal)<.02?3:0,i);
+        car.setBrake(opposing?180*Math.abs(pedal):(Math.abs(pedal)<.02?3:0)+resistance,i);
       }
       world.stepSimulation(step,0);accumulator-=step;
     }

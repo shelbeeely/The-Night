@@ -19,8 +19,9 @@ export function tireSpray(scene){
   material.opacityNode=float(1).sub(smoothstep(.12,.5,uv().sub(.5).length())).mul(age,.48);
   const mesh=new T.Mesh(geometry,material);mesh.frustumCulled=false;scene.add(mesh);
   const orientation=new T.Quaternion();
+  const sample=new Float32Array(4);
   let next=0,remainder=0;
-  return function update(dt,camera,car,wetness){
+  return function update(dt,camera,car,surface,weather){
     const speed=Math.abs(car?.speed??0);
     if(!car){
       if(mesh.visible)life.array.fill(0);
@@ -32,17 +33,18 @@ export function tireSpray(scene){
     up.value.set(0,1,0).applyQuaternion(orientation);
     const fX=Math.sin(car.heading),fZ=-Math.cos(car.heading);
     const rX=Math.cos(car.heading),rZ=Math.sin(car.heading);
-    const depth=Math.max(0,wetness-.47);
-    remainder+=dt*Math.max(0,speed-1.2)*depth*18;
+    remainder+=dt*Math.max(0,speed-1.2)*20;
     while(remainder>=1){
       remainder--;
       const side=(next%2)*2-1,axle=next%4<2?1.32:-1.32;
       const x=car.x+rX*side*.81+fX*axle,z=car.z+rZ*side*.81+fZ*axle;
-      if(Math.abs(roadOffset(x,z))<=roadEdge){
+      surface.sample(x,z,sample);
+      const moisture=Math.min(1,sample[0]*4+sample[3]*2+sample[1]*2);
+      if(Math.abs(roadOffset(x,z))<=roadEdge&&moisture>Math.random()){
         const i=next*3;
         centers.array.set([x,asphaltHeight(x,z)+.08,z],i);
         const outward=side*(.5+speed*.19),forward=car.speed*.56;
-        velocities.set([rX*outward+fX*forward,.6+Math.random()*1.4,rZ*outward+fZ*forward],i);
+        velocities.set([rX*outward+fX*forward+weather.windX*.32,.6+Math.random()*1.4,rZ*outward+fZ*forward+weather.windZ*.32],i);
         life.array[next]=.36+Math.random()*.14;
       }
       next=(next+1)%capacity;
