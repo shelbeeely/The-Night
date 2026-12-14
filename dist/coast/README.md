@@ -94,3 +94,8 @@ Use Moon phase, Moon elevation and Cloud coverage for repeatable comparisons. Th
 
 
 The Pixel render path defaults to WebGL2 and uses one scene pass and the windshield composite. It keeps both headlamp profiles, retroreflection, weather state, and rain impacts. It omits ambient occlusion, bloom, planar puddle captures, sky environment baking and moon shadow maps. Four reused spotlights follow the closest harbor fixtures. The desktop path retains the full effects. Use `?graphics=pixel` to explicitly start with the lighter path. Switching between Pixel and desktop rendering on a desktop browser reloads the scene.
+
+
+## Browser asset cache
+
+The game uses a first-party service worker on HTTPS (or localhost) to cache requested textures, bundled libraries and WebAssembly. It loads only the assets requested by the current graphics profile. GitHub Pages versions the cache by deployed commit and removes old versions. The HTML and game code follow the usual browser network policy, so this is a repeat-load optimization. GPU upload, texture decoding and frame rendering still happen normally.

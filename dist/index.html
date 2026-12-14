@@ -22,4 +22,9 @@
 <a id="performance-save" download="alder-inlet-performance.json" hidden>Download results</a>
 <p id="performance-status" role="status"></p>
 </section>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./asset-cache.js').catch(() => {});
+}
+</script>
 <script type="module" src="./coast/main.mjs"></script></body></html>
