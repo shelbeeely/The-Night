@@ -25,7 +25,7 @@ export function roadRibbon(inner,outer,y,crowned){
       }
     }
   }
-  return {vertices,indices};
+  return {vertices,indices,steps,strips};
 }
 
 export function tireGrip(offset,wetness,snow){

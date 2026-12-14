@@ -7,11 +7,14 @@ const round=(value)=>Math.round(value*100)/100;
 export class FrameCapture {
   intervals=[];
   changes=[];
+  renderTotals={triangles:0,drawCalls:0,visibleSectors:0};
+  renderPeaks={triangles:0,drawCalls:0,visibleSectors:0};
+  renderCounts={triangles:0,drawCalls:0,visibleSectors:0};
   started=null;
   last=null;
   elapsed=0;
 
-  sample(now,settings){
+  sample(now,settings,render){
     this.started??=now;
     if(this.last!==null&&now>this.last)this.intervals.push(now-this.last);
     this.last=now;
@@ -20,6 +23,14 @@ export class FrameCapture {
     const previous=this.changes.at(-1);
     if(!previous||Object.keys(settings).some(key=>settings[key]!==previous[key])){
       this.changes.push({elapsedMs:round(this.elapsed),...settings});
+    }
+    if(render){
+      for(const key of Object.keys(this.renderTotals)){
+        if(!Number.isFinite(render[key]))continue;
+        this.renderTotals[key]+=render[key];
+        this.renderPeaks[key]=Math.max(this.renderPeaks[key],render[key]);
+        this.renderCounts[key]++;
+      }
     }
     return this.elapsed>=captureLimitMs;
   }
@@ -30,7 +41,7 @@ export class FrameCapture {
     const percentile=(p)=>count?round(sorted[Math.ceil(p*count)-1]):null;
     const overBudget=sorted.filter(ms=>ms>frameBudget+1).length;
     return {
-      version:1,
+      version:2,
       reason,
       targetFps,
       sustainedFps:count?round(count*1000/this.elapsed):null,
@@ -42,6 +53,9 @@ export class FrameCapture {
       p99Ms:percentile(.99),
       longestMs:percentile(1),
       overBudgetPercent:count?round(overBudget*100/count):null,
+      renderer:Object.fromEntries(Object.keys(this.renderTotals).map(key=>[key,
+        this.renderCounts[key]?{average:round(this.renderTotals[key]/this.renderCounts[key]),peak:this.renderPeaks[key]}:null
+      ])),
       changes:this.changes
     };
   }
@@ -90,9 +104,9 @@ export function wireFrameCapture(){
   });
   return {
     get active(){return capture!==null;},
-    frame(now,settings){
+    frame(now,settings,render){
       if(!capture)return;
-      if(capture.sample(now,settings)){finish('time limit');return;}
+      if(capture.sample(now,settings,render)){finish('time limit');return;}
       const seconds=Math.floor(capture.elapsed/1000);
       if(seconds!==elapsedSecond){
         elapsedSecond=seconds;

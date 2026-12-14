@@ -47,6 +47,8 @@ async function start(){
   const {choice,lightweight}=startupGraphics(stored??'auto',handheld,override);
   if(Object.hasOwn(graphicsProfiles,choice))graphicsChoice.value=choice;
   const params=new URLSearchParams(location.search);
+  const sectorCulling=params.get('scenery')!=='baseline';
+  const fixedResolution=params.has('fixed-resolution');
   const useWebGL=lightweight&&(params.get('backend')!=='webgpu'||!navigator.gpu);
   function retryWebGL(){
     if(!lightweight||useWebGL)return false;
@@ -85,7 +87,7 @@ async function start(){
   function bake(){if(!pmrem)return;const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
   bake();scene.environmentIntensity=.55;
   const surfaces=surfaceTextures(renderer);
-  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail,updateScenery}=boulevard(scene,surfaces.maps,lightweight);
+  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail,updateScenery,visibleSectors}=boulevard(scene,surfaces.maps,lightweight,sectorCulling);
   const fixtures=scene.children.filter(object=>object.isPointLight||object.isSpotLight);
   const fixtureIntensity=fixtures.map(light=>light.intensity);
   sky.material.fog=true;
@@ -413,7 +415,7 @@ async function start(){
         }
       }
       if(station!==null&&sampleDirty)updatePhotometry();
-      updateScenery(rig.position,now);
+      updateScenery(rig.position,now,renderer.domElement.height,camera.fov);
       updateStreetlights(rig.position);
       weather.update(dt);
       const drift=Math.hypot(weather.windX,weather.windZ);
@@ -446,14 +448,19 @@ async function start(){
           profile:graphics.label,backend:useWebGL?'WebGL2':'WebGPU',weather:weather.mode,
           mode:station!==null?'photometry':walking?'walk':'drive',
           phase:route.phase,scale:Math.round(governor.scale*100),
+          scenery:sectorCulling?'sectors':'baseline',fixedResolution,
           width:renderer.domElement.width,height:renderer.domElement.height
+        },{
+          triangles:renderer.info.render.triangles,
+          drawCalls:renderer.info.render.drawCalls,
+          visibleSectors:visibleSectors(camera)
         });
       }
       if(!pacingStart)pacingStart=now;
       else pacingFrames++;
       const seconds=(now-pacingStart)/1000;
       if(seconds>=1.2){
-        if(governor.sample(pacingFrames/seconds,Math.min(seconds,2.4),targetFps))resize();
+        if(!fixedResolution&&governor.sample(pacingFrames/seconds,Math.min(seconds,2.4),targetFps))resize();
         pacingStart=now;pacingFrames=0;
       }
       if(now-lastHUD>=1000){hud.textContent=(route.phase==='reboard'?Math.hypot(rig.position.x-access.x,rig.position.z-access.z).toFixed(1)+' m to car':walking?'WALK':'DRIVE')+'  ·  '+Math.round(Math.abs(driver.speed)*3.6)+' km/h  ·  '+Math.round(wrap(driver.s))+' / '+Math.round(LENGTH)+' m  ·  '+Math.round(frames*1000/(now-lastHUD))+' fps · '+graphics.label+' · '+Math.round(governor.scale*100)+'%';frames=0;lastHUD=now;}

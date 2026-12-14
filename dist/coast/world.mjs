@@ -1,4 +1,4 @@
-import {distanceTier,sceneryDistances} from './scenery-lod.mjs';
+import {distanceTier,projectedDistanceScale,sceneryDistances,scenerySector} from './scenery-lod.mjs';
 import {railOffsets,railHeight,railDepth,railWidth} from './guardrails.mjs';
 import {roadRibbon,roadEdge,shoulderHeight} from './road-profile.mjs';
 import {routeStart,dockTurnout,turnoutOffset} from './night-drive.mjs';
@@ -12,14 +12,38 @@ import { materialColor,materialRoughness,normalWorld,cameraViewMatrix,uniform, p
 import { course, LENGTH } from './course.mjs';
 import { wetRoad, physical, photographedSurface } from './materials.mjs';
 
-function ribbon(inner,outer,y,material) {
-  const {vertices,indices}=roadRibbon(inner,outer,y,material.userData.rainSurface==='road');
+function ribbon(inner,outer,y,material,cull) {
+  const {vertices,indices,steps,strips}=roadRibbon(inner,outer,y,material.userData.rainSurface==='road');
   const g=new T.BufferGeometry();
   const uv=[];
   for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/3,-vertices[i+2]/3);
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
-  const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;return mesh;
+  function surface(geometry){
+    const mesh=new T.Mesh(geometry,material);
+    mesh.receiveShadow=true;
+    return mesh;
+  }
+  if(!cull)return surface(g);
+  const group=new T.Group();
+  const indicesPerStep=strips*6;
+  const stepsPerChunk=Math.floor(32*steps/LENGTH);
+  const chunkSize=indicesPerStep*stepsPerChunk;
+  for(let start=0;start<indices.length;start+=chunkSize){
+    const chunk=indices.slice(start,start+chunkSize);
+    const first=chunk[0],last=chunk.at(-2);
+    const geometry=new T.BufferGeometry();
+    for(const [name,attribute] of Object.entries(g.attributes)){
+      const size=attribute.itemSize;
+      geometry.setAttribute(name,new T.BufferAttribute(attribute.array.slice(first*size,(last+1)*size),size));
+    }
+    geometry.setIndex(chunk.map(index=>index-first));
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere.radius+=2;
+    group.add(surface(geometry));
+  }
+  g.dispose();
+  return group;
 }
 const box=new T.BoxGeometry(1,1,1);
 function scatter(scene,g,m,poses,shadows=true){
@@ -30,40 +54,69 @@ function scatter(scene,g,m,poses,shadows=true){
   });
   mesh.castShadow=shadows;mesh.receiveShadow=true;scene.add(mesh);return mesh;
 }
-function lodScatter(scene,near,middle,far,material,poses){
-  const first=scatter(scene,near,material,poses);
-  const matrices=first.instanceMatrix.array.slice();
-  const batches=[first,...[middle,far].map(geometry=>{
-    const batch=new T.InstancedMesh(geometry,material,poses.length);
-    batch.castShadow=batch.receiveShadow=true;
-    scene.add(batch);
-    return batch;
-  })];
-  for(const batch of batches){
-    batch.count=0;
-    batch.frustumCulled=false;
-    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+function lodScatter(scene,near,middle,far,material,poses,sectorBounds,sectorCulling){
+  const groups=new Map();
+  for(const pose of poses){
+    const key=sectorCulling?scenerySector(pose[0],pose[2]):'all';
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(pose);
   }
-  const tiers=new Int8Array(poses.length).fill(-1);
+  const sectors=[];
+  const localBounds=new T.Box3(),part=new T.Box3(),matrix=new T.Matrix4();
+  for(const geometry of [...near,middle,far]){
+    geometry.computeBoundingBox();
+    localBounds.union(geometry.boundingBox);
+  }
+  for(const [key,items] of groups){
+    const first=scatter(scene,near[0],material,items);
+    const matrices=first.instanceMatrix.array.slice();
+    const batches=[first,...[middle,far].map(geometry=>{
+      const batch=new T.InstancedMesh(geometry,material,items.length);
+      batch.castShadow=batch.receiveShadow=true;
+      scene.add(batch);
+      return batch;
+    })];
+    const bounds=new T.Box3();
+    for(let i=0;i<items.length;i++){
+      matrix.fromArray(matrices,16*i);
+      bounds.union(part.copy(localBounds).applyMatrix4(matrix));
+    }
+    bounds.expandByScalar(2);
+    if(sectorBounds.has(key))sectorBounds.get(key).union(bounds);
+    else sectorBounds.set(key,bounds.clone());
+    const sphere=bounds.getBoundingSphere(new T.Sphere());
+    for(const batch of batches){
+      batch.count=0;
+      batch.frustumCulled=sectorCulling;
+      batch.boundingSphere=sphere;
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    }
+    sectors.push({items,matrices,batches,tiers:new Int8Array(items.length).fill(-1)});
+  }
   return {
-    setGeometry(geometry){first.geometry=geometry;},
-    update(view,distances){
-      let changed=false;
-      for(let i=0;i<poses.length;i++){
-        const [x,,z]=poses[i];
-        const tier=distanceTier((x-view.x)**2+(z-view.z)**2,tiers[i],distances);
-        changed=changed||tier!==tiers[i];
-        tiers[i]=tier;
-      }
-      if(!changed)return;
-      for(const batch of batches)batch.count=0;
-      for(let i=0;i<poses.length;i++){
-        const batch=batches[tiers[i]],offset=16*i;
-        batch.instanceMatrix.array.set(matrices.subarray(offset,offset+16),16*batch.count++);
-      }
-      for(const batch of batches){
-        batch.visible=batch.count>0;
-        if(batch.visible)batch.instanceMatrix.needsUpdate=true;
+    setDetail(detail){
+      for(const {batches} of sectors)batches[0].geometry=near[detail];
+    },
+    update(view,distances,projection,referenceSize){
+      for(const {items,matrices,batches,tiers} of sectors){
+        let changed=false;
+        for(let i=0;i<items.length;i++){
+          const [x,,z,sx,sy,sz]=items[i];
+          const scale=sectorCulling?projection*Math.max(.5,Math.max(sx,sy,sz)/referenceSize):1;
+          const tier=distanceTier(((x-view.x)**2+(z-view.z)**2)/scale**2,tiers[i],distances);
+          changed=changed||tier!==tiers[i];
+          tiers[i]=tier;
+        }
+        if(!changed)continue;
+        for(const batch of batches)batch.count=0;
+        for(let i=0;i<items.length;i++){
+          const batch=batches[tiers[i]],offset=16*i;
+          batch.instanceMatrix.array.set(matrices.subarray(offset,offset+16),16*batch.count++);
+        }
+        for(const batch of batches){
+          batch.visible=batch.count>0;
+          if(batch.visible)batch.instanceMatrix.needsUpdate=true;
+        }
       }
     }
   };
@@ -129,8 +182,8 @@ function deckBoard(){
   return geometry;
 }
 
-export function boulevard(scene,maps,lightweight=false){
-  const haze=uniform(.021),roadLights=[];
+export function boulevard(scene,maps,lightweight=false,sectorCulling=true){
+  const haze=uniform(.021),roadLights=[],sectorBounds=new Map();
   scene.fogNode=harborFog(haze);
   const {material:asphalt,setReflectionScale}=wetRoad(scene,maps.asphalt,!lightweight);
   function groundMaterial(color){
@@ -138,7 +191,7 @@ export function boulevard(scene,maps,lightweight=false){
     material.userData.ground=true;
     return material;
   }
-  scene.add(ribbon(-roadEdge,roadEdge,0,asphalt),ribbon(-8,-roadEdge,shoulderHeight,groundMaterial(0x49474a)),ribbon(roadEdge,9,shoulderHeight,groundMaterial(0x454344)));
+  scene.add(ribbon(-roadEdge,roadEdge,0,asphalt,sectorCulling),ribbon(-8,-roadEdge,shoulderHeight,groundMaterial(0x49474a),false),ribbon(roadEdge,9,shoulderHeight,groundMaterial(0x454344),false));
   const land=new T.Mesh(new T.PlaneGeometry(165,300),groundMaterial(0x272e28));land.rotation.x=-Math.PI/2;land.position.set(46,-.16,0);land.receiveShadow=true;scene.add(land);
   const waterGeometries=sceneryDistances.map(({water})=>waterGeometry(water));
   const sea=new T.Mesh(waterGeometries[0],physical(0x102d38,.17,'water'));
@@ -206,7 +259,7 @@ export function boulevard(scene,maps,lightweight=false){
   scatter(scene,new T.CylinderGeometry(.65,1,1,9),physical(0x51463b,.64,'timber'),trunks);
   const needles=physical(0x293e34,.83,'foliage');needles.side=T.DoubleSide;
   const treeGeometries=[13,18,24].map(spruce);
-  const trees=lodScatter(scene,treeGeometries[0],spruce(8),spruce(5),needles,crowns);
+  const trees=lodScatter(scene,treeGeometries,spruce(8),spruce(5),needles,crowns,sectorBounds,sectorCulling);
   scatter(scene,box,physical(0x434b4c,.33),roofing);
   scatter(scene,box,physical(0x694e3f,.64,'timber'),battens);
   // A working dock reaches west across the tide line. Piles and stacked
@@ -222,7 +275,7 @@ export function boulevard(scene,maps,lightweight=false){
   for(const [x,z,h] of [[-78,-95,9],[-120,-124,15],[-106,54,7]])rocks.push([x,-1,z,h*.7,h,h*.9,x]);
   const rockGeometries=[1,2,4].map(shorelineRock);
   const rockMaterial=photographedSurface(0x535454,.68,'mineral',maps.rock,[1,1],.55);
-  const shoreline=lodScatter(scene,rockGeometries[0],rockGeometries[0],shorelineRock(0),rockMaterial,rocks);
+  const shoreline=lodScatter(scene,rockGeometries,rockGeometries[0],shorelineRock(0),rockMaterial,rocks,sectorBounds,sectorCulling);
   scatter(scene,box,physical(0x6c6d71,.64,'mineral'),balcony);scatter(scene,box,physical(0x88877f,.32),rails);
   scatter(scene,box,physical(0x757274),sills);scatter(scene,box,physical(0x29272a),shutters);
   scatter(scene,box,photographedSurface(0x785a47,.64,'timber',maps.timber,[3,2],.36),facades);scatter(scene,box,luminous(0xebae78,.75),windows);
@@ -282,18 +335,27 @@ export function boulevard(scene,maps,lightweight=false){
   let meshDetail=0,nextLOD=0;
   function setMeshDetail(detail){
     meshDetail=detail;nextLOD=0;
-    trees.setGeometry(treeGeometries[detail]);
-    shoreline.setGeometry(rockGeometries[detail]);
+    trees.setDetail(detail);shoreline.setDetail(detail);
     deck.geometry=detail===0?box:boardGeometry;
     deck.boundingSphere=null;
     sea.geometry=waterGeometries[detail];
   }
-  function updateScenery(view,now){
+  function updateScenery(view,now,height,fov){
     if(now<nextLOD)return;
     nextLOD=now+200;
     const {tree,rock}=sceneryDistances[meshDetail];
-    trees.update(view,tree);
-    shoreline.update(view,rock);
+    const projection=projectedDistanceScale(height,fov);
+    trees.update(view,tree,projection,10);
+    shoreline.update(view,rock,projection,2.3);
   }
-  return {dockSign,setMeshDetail,updateScenery,setReflectionScale,density:haze,updateStreetlights:followRoadLights(roadLights,scene,lightweight)};
+  const frustum=new T.Frustum(),cameraMatrix=new T.Matrix4();
+  function visibleSectors(camera){
+    if(!sectorCulling)return null;
+    cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(cameraMatrix,camera.coordinateSystem,camera.reversedDepth);
+    let count=0;
+    for(const bounds of sectorBounds.values())if(frustum.intersectsBox(bounds))count++;
+    return count;
+  }
+  return {dockSign,setMeshDetail,updateScenery,visibleSectors,setReflectionScale,density:haze,updateStreetlights:followRoadLights(roadLights,scene,lightweight)};
 }

@@ -12,3 +12,12 @@ export function distanceTier(distanceSquared,previous,[near,far]){
   if(distanceSquared<=farEdge**2)return 1;
   return 2;
 }
+
+export function scenerySector(x,z){
+  return Math.floor(x/32)+':'+Math.floor(z/32);
+}
+
+export function projectedDistanceScale(height,fov){
+  const projection=height/(2*Math.tan(fov*Math.PI/360));
+  return Math.min(1.5,Math.max(.65,projection/400));
+}

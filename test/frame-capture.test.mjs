@@ -37,3 +37,15 @@ test('time limit is measured from the first rendered frame',()=>{
   assert.equal(capture.sample(500+captureLimitMs-1,start),false);
   assert.equal(capture.sample(500+captureLimitMs,start),true);
 });
+
+test('performance reports renderer samples separately from viewport changes',()=>{
+  const capture=new FrameCapture();
+  capture.sample(0,start,{triangles:100,drawCalls:15,visibleSectors:null});
+  capture.sample(34,start,{triangles:80,drawCalls:20,visibleSectors:4});
+  const report=capture.report('stopped by player');
+  assert.equal(report.version,2);
+  assert.deepEqual(report.renderer.triangles,{average:90,peak:100});
+  assert.deepEqual(report.renderer.drawCalls,{average:17.5,peak:20});
+  assert.deepEqual(report.renderer.visibleSectors,{average:4,peak:4});
+  assert.equal(report.changes.length,1);
+});

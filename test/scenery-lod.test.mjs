@@ -22,3 +22,11 @@ test('walking back and forth near a boundary does not repeatedly swap meshes',()
   assert.equal(distanceTier(68**2,2,distances),2);
   assert.equal(distanceTier(63**2,2,distances),1);
 });
+
+test('sector indexing is continuous around zero and uses 32 m cells',async()=>{
+  const {scenerySector,projectedDistanceScale}=await import('../dist/coast/scenery-lod.mjs');
+  assert.equal(scenerySector(-.01,-32),'-1:-1');
+  assert.equal(scenerySector(0,31.999),'0:0');
+  assert.equal(scenerySector(32,32),'1:1');
+  assert.ok(projectedDistanceScale(450,64)<projectedDistanceScale(800,64));
+});

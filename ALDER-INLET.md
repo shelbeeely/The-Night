@@ -32,7 +32,7 @@ The frame limiter accepts browser animation callbacks at a maximum sustained cad
 
 World distances are in meters. The closed course has two straights and two 31 m radius bends. Heading zero faces north (negative world Z). The road mesh and Ammo ground triangles come from the same profile. Guardrails have collision proxies, and walking is bounded by the shoulders with collision around the parked car. Buildings and dock structures are scenery.
 
-Trees and rocks use three instanced batches each. The near mesh follows the selected graphics profile. Middle and distant detail are shared. Distances are recomputed at 5 Hz with a 6 m hysteresis margin, and instance buffers are rewritten only when an object changes tier. Ocean spacing is denser toward the shore. Graphics profile changes leave the game simulation unchanged.
+Trees and rocks use three instanced batches per 32 m world sector. The near mesh follows the selected graphics profile. Middle and distant geometry is shared. Distances are recomputed at 5 Hz with hysteresis, using the drawing buffer height, field of view and object size to estimate how much screen space each mesh occupies. Instance buffers are rewritten when objects change tiers. The asphalt ribbon uses roughly 32 m render chunks generated from the same continuous mesh, with shared edge normals. Three.js culls each mesh against the camera for that pass, including the separate shadow and reflection cameras. Collision, snow, rain, and gameplay stay resident everywhere. Ocean spacing is denser toward the shore.
 
 ## Weather and surface state
 
@@ -66,6 +66,8 @@ Driving compacts fresh snow. Below freezing, repeated wheel passes can glaze exi
 | `dist/asset-cache.js` | First-party, on-demand cache for textures, libraries, and WebAssembly. Each deployment has its own cache revision |
 
 Sign sheeting uses published 3M initial minimums at the listed geometries, with interpolation and estimated tails. In the coastal scene, the signed −5° sample is mapped to 5° entrance magnitude. Beam patterns, paint, raised markers, cloud scattering, and vehicle grip are estimates. The optically distinct effects are modeled separately: ordinary material lighting, water and ice highlights, and retroreflective return. Full scene headlamp occlusion and measured wet-marking calibration remain open.
+
+To compare culling at fixed resolution, use `?graphics=pixel&fixed-resolution` and `?graphics=pixel&fixed-resolution&scenery=baseline`. The baseline uses the previous scene-wide batches and distance bands. The Performance recorder now exports average and peak submitted triangles and draw calls from the renderer plus the number of tree and rock sectors visible to the main camera. Submitted metrics include other render passes when they run. The baseline reports no sector count. At six fixed Pixel-sized views, the camera-visible geometry estimate fell by about 41%. Draw calls increased on most views. A timed hardware comparison is needed to determine the net effect.
 
 Pixel 10 defaults to a WebGL2 compatibility path. It skips ambient occlusion, bloom, planar reflections, moon shadows, and periodic environment bakes. It uses four reused physical spotlights and a 230,400-pixel buffer ceiling, with additional adaptive scaling. Desktop profiles use WebGPU with the full post-processing and larger asset budgets. Render frame intervals include browser scheduling and are not GPU execution times.
 
