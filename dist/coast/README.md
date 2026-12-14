@@ -1,6 +1,6 @@
 # Alder Inlet
 
-Extract the ZIP, run `python3 -m http.server 8000` in the directory with index.html, and open localhost:8000. Phone access requires HTTPS. Three.js r180, lil-gui, shader add-ons and the optional asset decoders are included. WebGPU adapter creation must succeed. The scene stops if the device is lost.
+See the [repository guide](https://github.com/shelbeeely/The-Night) for local startup and the [engineering guide](https://github.com/shelbeeely/The-Night/blob/main/ALDER-INLET.md) for module responsibilities and release checks. From the repository root, run `python3 -m http.server 3000 --directory dist`. The desktop path uses WebGPU and Pixel defaults to WebGL2.
 
 ## Explore
 
@@ -99,3 +99,7 @@ The Pixel render path defaults to WebGL2 and uses one scene pass and the windshi
 ## Browser asset cache
 
 The game uses a first-party service worker on HTTPS (or localhost) to cache requested textures, bundled libraries and WebAssembly. It loads only the assets requested by the current graphics profile. GitHub Pages versions the cache by deployed commit and removes old versions. The HTML and game code follow the usual browser network policy, so this is a repeat-load optimization. GPU upload, texture decoding and frame rendering still happen normally.
+
+Spruce crowns and shoreline rocks render in three distance batches. The near mesh follows the graphics profile, and midrange and distant geometry are shared. Distance checks run five times per second with a 6 m buffer on either side of a transition. The harbor mesh uses finer spacing near the coast and coarser spacing offshore.
+
+Snow coverage uses a soft blend from the simulated road and shoulder into surrounding snow. Wind can transport loose snow after precipitation stops. A moving car pushes loose snow outward behind its wheels, while packed tracks stay in place. Airborne powder and liquid spray use different lifetimes and appearance. Drift and wake transport are estimates. Below freezing, repeated tire passes glaze existing packed tracks and liquid water or slush can refreeze. Use Lighting lab → Road temperature (°C) to compare freezing and thawing. Ice lowers grip at individual wheels and makes walking respond more slowly to changes in input.

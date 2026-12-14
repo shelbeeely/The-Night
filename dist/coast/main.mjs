@@ -85,7 +85,7 @@ async function start(){
   function bake(){if(!pmrem)return;const next=pmrem.fromScene(environment,0,.1,700,{size:128});scene.environment=next.texture;env?.dispose();env=next;}
   bake();scene.environmentIntensity=.55;
   const surfaces=surfaceTextures(renderer);
-  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail}=boulevard(scene,surfaces.maps,lightweight);
+  const {dockSign,density,updateStreetlights,setReflectionScale,setMeshDetail,updateScenery}=boulevard(scene,surfaces.maps,lightweight);
   const fixtures=scene.children.filter(object=>object.isPointLight||object.isSpotLight);
   const fixtureIntensity=fixtures.map(light=>light.intensity);
   sky.material.fog=true;
@@ -138,6 +138,7 @@ async function start(){
   refreshWeather(true);
   gui.add(config,'puddles',0,1,.01).name('Puddle coverage').onChange(v=>coverage.value=v);
   gui.add(weather,'rainSetting',0,40,.1).name('Rain (mm/h)').listen();
+  gui.add(weather,'temperature',-15,15,.5).name('Road temperature (°C)').listen();
   gui.add(weather,'windSpeed',0,24,.25).name('Wind speed (m/s)');
   gui.add(weather,'windDirection',0,359,1).name('Wind heading (°)');
   gui.add(config,'haze',0,.045,.001).name('Coastal fog').onChange(()=>refreshWeather(true));
@@ -201,7 +202,8 @@ async function start(){
   const sampleEye=new T.Vector3(),inspectionRay=new T.Vector3();
   const route=new NightDrive(),objective=document.querySelector('#route-objective');
   const driveButton=document.querySelector('#night-drive');
-  let notice='',parkedState,access,walkHeight=0;
+  let notice='',parkedState,access,walkHeight=0,walkForward=0,walkSide=0;
+  const footing=new Float32Array(5);
   function routePrompt(){
     const text=notice||{
       idle:'',
@@ -270,6 +272,7 @@ async function start(){
   reset();
   function switchMode(){
     leaveStation();release();walking=!walking;driver.speed=0;driver.wheel=0;pitch=0;
+    walkForward=walkSide=0;
     parked.visible=walking;
     document.querySelector('#high-beam').disabled=walking;
     if(walking){
@@ -362,7 +365,13 @@ async function start(){
       let movingCar;
       if(walking){
         const previous=course(driver.s,driver.offset);
-        driver.step(dt,Math.max(0,throttle),Math.max(0,-throttle),steer,true,axis(right.axes.x+arrowsX));
+        roadWeather.sample(previous.x,previous.z,footing);
+        const ice=Math.min(1,footing[4]*4);
+        const response=ice>.01?-Math.expm1(-dt*(15-11*ice)):1;
+        const drag=1-Math.min(.38,footing[1]+footing[3]*.35);
+        walkForward+=(throttle*drag-walkForward)*response;
+        walkSide+=(steer*drag-walkSide)*response;
+        driver.step(dt,Math.max(0,walkForward),Math.max(0,-walkForward),walkSide,true,axis(right.axes.x+arrowsX));
         const intended=course(driver.s,driver.offset);
         const corrected=walkPosition(previous,intended,parkedState);
         driver.s=corrected.s;driver.offset=corrected.offset;
@@ -404,6 +413,7 @@ async function start(){
         }
       }
       if(station!==null&&sampleDirty)updatePhotometry();
+      updateScenery(rig.position,now);
       updateStreetlights(rig.position);
       weather.update(dt);
       const drift=Math.hypot(weather.windX,weather.windZ);
@@ -419,6 +429,7 @@ async function start(){
       const flash=options.flashes?weather.flash:0;
       lightning.intensity=flash*3.2;skyFlash.value=flash;
       if(weather.strike||now-lastAudio>=100){audio.update(weather);lastAudio=now;}
+      if(movingCar)roadWeather.wake(movingCar,dt,weather);
       advanceRoadWeather(dt,weather);
       updateRain(dt,camera,weather,graphics.particles,walking?parkedState:movingCar);
       updateSpray(dt,camera,movingCar,roadWeather,weather);

@@ -1,11 +1,11 @@
 // Clock runs in simulation seconds. Snow phase restarts while settled snow persists.
 export class Weather {
   constructor(){
-    this.mode='Drizzle';this.rainSetting=.5;this.windSpeed=3;this.windDirection=90;this.phase=0;this.pack=0;this.timer=5;
+    this.mode='Drizzle';this.rainSetting=.5;this.temperature=6;this.windSpeed=3;this.windDirection=90;this.phase=0;this.pack=0;this.timer=5;
     this.age=0;this.bearing=0;this.pulses=[];this.update(0);
   }
   select(mode){
-    this.mode=mode;this.rainSetting={Clear:0,Drizzle:.5,Rain:4,Storm:20,Snow:0}[mode];this.phase=0;this.timer=4+Math.random()*5;this.pulses=[];this.update(0);
+    this.mode=mode;this.temperature=mode==='Snow'?-3:6;this.rainSetting={Clear:0,Drizzle:.5,Rain:4,Storm:20,Snow:0}[mode];this.phase=0;this.timer=4+Math.random()*5;this.pulses=[];this.update(0);
   }
   update(dt){
     const snow=this.mode==='Snow',storm=this.mode==='Storm';

@@ -56,3 +56,40 @@ test('quarter moon, low elevation, and thick clouds reduce direct moonlight',()=
   assert.ok(cloud.directLux<full.directLux*.03&&cloud.diffuseLux>0);
   assert.equal(lunarLight(0,-1,0).directLux,0);
 });
+
+test('a moving car redistributes loose snow sideways without moving packed snow',()=>{
+  const surface=new SurfaceState(),point=course(88,1.56);
+  const car={...point,heading:point.yaw,speed:14};
+  for(const c of surface.cells){
+    if(Math.abs(c.px-car.x)<1&&c.pz>car.z+1&&c.pz<car.z+2.5){
+      surface.snow[c.i]=2;surface.packed[c.i]=.5;
+    }
+  }
+  const before=surface.snow.reduce((sum,mass)=>sum+mass,0);
+  const packed=surface.packed.slice();
+  surface.wake({...car,speed:0},1/30,{windX:0,windZ:0});
+  assert.equal(surface.snow.reduce((sum,mass)=>sum+mass,0),before);
+  surface.wake(car,1/30,{windX:0,windZ:0});
+  for(const side of [-1,1]){
+    const sideMass=surface.cells.filter(c=>side*(c.px-car.x)>1.1).reduce((sum,c)=>sum+surface.snow[c.i],0);
+    assert.ok(sideMass>0);
+  }
+  assert.ok(Math.abs(surface.snow.reduce((sum,mass)=>sum+mass,0)-before)<1e-4);
+  assert.deepEqual(surface.packed,packed);
+});
+
+test('repeated cold tire passes glaze packed snow and warmth melts it',()=>{
+  const surface=new SurfaceState(),weather=new Weather();
+  const c=surface.cells.find(c=>Math.abs(c.offset-1.5)<.1);
+  surface.snow[c.i]=3;
+  surface.compact(c.px,c.pz,1/60,-3);
+  assert.ok(surface.packed[c.i]>0);
+  assert.equal(surface.ice[c.i],0);
+  for(let i=0;i<60;i++)surface.compact(c.px,c.pz,1/60,-3);
+  const glaze=surface.ice[c.i];
+  assert.ok(glaze>.1);
+  surface.encode();
+  assert.ok(surface.sample(c.px,c.pz,new Float32Array(5))[4]>0);
+  weather.select('Clear');surface.step(.2,weather);
+  assert.ok(surface.ice[c.i]<glaze&&surface.water[c.i]>0);
+});

@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import {attribute,float,positionLocal,smoothstep,uniform,uv,vec3} from 'three/tsl';
+import {attribute,float,mix,positionLocal,smoothstep,uniform,uv,vec3} from 'three/tsl';
 import {asphaltHeight,roadEdge,shoulderHeight} from './road-profile.mjs';
 import {roadOffset} from './course.mjs';
 
@@ -8,14 +8,17 @@ export function tireSpray(scene){
   const centers=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   const life=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);
   const velocities=new Float32Array(capacity*3);
-  geometry.setAttribute('sprayCenter',centers);geometry.setAttribute('sprayLife',life);
+  const powder=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('sprayCenter',centers);geometry.setAttribute('sprayLife',life);geometry.setAttribute('sprayPowder',powder);
   geometry.instanceCount=capacity;
   const right=uniform(new T.Vector3()),up=uniform(new T.Vector3());
-  const age=attribute('sprayLife','float').clamp(0,.5),size=float(.045).add(float(.5).sub(age).mul(.24));
+  const snow=attribute('sprayPowder','float');
+  const age=attribute('sprayLife','float').clamp(0,.5);
+  const size=float(.045).add(float(.5).sub(age).mul(.24),snow.mul(.08));
   const material=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false});
   material.positionNode=attribute('sprayCenter','vec3').add(right.mul(positionLocal.x,size))
     .add(up.mul(positionLocal.y,size));
-  material.colorNode=vec3(.36,.43,.49);
+  material.colorNode=mix(vec3(.36,.43,.49),vec3(.66,.74,.82),snow);
   material.opacityNode=float(1).sub(smoothstep(.12,.5,uv().sub(.5).length())).mul(age,.48);
   const mesh=new T.Mesh(geometry,material);mesh.frustumCulled=false;scene.add(mesh);
   const orientation=new T.Quaternion();
@@ -43,9 +46,11 @@ export function tireSpray(scene){
       if(Math.abs(roadOffset(x,z))<=roadEdge&&moisture>Math.random()){
         const i=next*3;
         centers.array.set([x,asphaltHeight(x,z)+.08,z],i);
-        const outward=side*(.5+speed*.19),forward=car.speed*.56;
+        const loose=sample[1]*2>sample[0]*4+sample[3]*2;
+        powder.array[next]=Number(loose);
+        const outward=side*(.5+speed*(loose?.27:.19)),forward=car.speed*(loose?.36:.56);
         velocities.set([rX*outward+fX*forward+weather.windX*.32,.6+Math.random()*1.4,rZ*outward+fZ*forward+weather.windZ*.32],i);
-        life.array[next]=.36+Math.random()*.14;
+        life.array[next]=(loose?.52:.36)+Math.random()*.14;
       }
       next=(next+1)%capacity;
     }
@@ -53,7 +58,7 @@ export function tireSpray(scene){
     for(let i=0;i<capacity;i++){
       if(life.array[i]<=0)continue;
       const j=i*3;
-      velocities[j+1]-=dt*5;
+      velocities[j+1]-=dt*(powder.array[i]?2.8:5);
       for(let axis=0;axis<3;axis++)centers.array[j+axis]+=velocities[j+axis]*dt;
       const x=centers.array[j],z=centers.array[j+2];
       const floor=Math.abs(roadOffset(x,z))>roadEdge?shoulderHeight:asphaltHeight(x,z);
@@ -61,6 +66,6 @@ export function tireSpray(scene){
       active=active||life.array[i]>0;
     }
     mesh.visible=active;
-    if(active){centers.needsUpdate=true;life.needsUpdate=true;}
+    if(active){centers.needsUpdate=true;life.needsUpdate=true;powder.needsUpdate=true;}
   };
 }

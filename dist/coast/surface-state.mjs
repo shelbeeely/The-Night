@@ -1,7 +1,7 @@
 import {roadOffset} from './course.mjs';
 import {asphaltHeight,roadEdge} from './road-profile.mjs';
 
-export const grid={x:-12,z:-110,width:344,height:840,cell:.25};
+export const grid={x:-16,z:-114,width:376,height:872,cell:.25};
 const {x,z,width,height,cell}=grid;
 const length=width*height;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -11,8 +11,11 @@ export class SurfaceState {
   snow=new Float32Array(length);
   packed=new Float32Array(length);
   slush=new Float32Array(length);
+  ice=new Float32Array(length);
+  icePixels=new Uint8Array(length);
   pixels=new Uint8Array(length*4);
   cells=[];
+  active=new Uint8Array(length);
   elapsed=0;
   constructor(){
     const elevation=new Float32Array(length);
@@ -21,7 +24,10 @@ export class SurfaceState {
         const px=x+(col+.5)*cell,pz=z+(row+.5)*cell;
         const offset=roadOffset(px,pz),i=row*width+col;
         elevation[i]=asphaltHeight(px,pz)*1000;
-        if(offset>=-8&&offset<=9)this.cells.push({i,px,pz,offset});
+        if(offset>=-11&&offset<=11.5){
+          this.cells.push({i,px,pz,offset});
+          this.active[i]=1;
+        }
       }
     }
     for(const c of this.cells){
@@ -39,7 +45,7 @@ export class SurfaceState {
     this.drift=new Float32Array(length);
   }
   reset(water=0){
-    this.water.fill(0);this.snow.fill(0);this.packed.fill(0);this.slush.fill(0);
+    this.water.fill(0);this.snow.fill(0);this.packed.fill(0);this.slush.fill(0);this.ice.fill(0);
     for(const c of this.cells)this.water[c.i]=water*(.35+.65*c.basin);
     this.elapsed=0;
     this.encode();
@@ -51,6 +57,7 @@ export class SurfaceState {
       bytes[4*i+1]=Math.round(clamp(this.snow[i]/8,0,1)*255);
       bytes[4*i+2]=Math.round(clamp(this.packed[i]/8,0,1)*255);
       bytes[4*i+3]=Math.round(clamp(this.slush[i]/4,0,1)*255);
+      this.icePixels[i]=Math.round(clamp(this.ice[i]/1.5,0,1)*255);
     }
   }
   sample(px,pz,out){
@@ -63,16 +70,54 @@ export class SurfaceState {
       const b=data[4*(i+next)+channel]*(1-fx)+data[4*(j+next)+channel]*fx;
       out[channel]=(a*(1-fz)+b*fz)/255;
     }
+    if(out.length>4){
+      const data=this.icePixels;
+      const a=data[i]*(1-fx)+data[j]*fx,b=data[i+next]*(1-fx)+data[j+next]*fx;
+      out[4]=(a*(1-fz)+b*fz)/255;
+    }
     return out;
   }
-  compact(px,pz,dt){
+  indexAt(px,pz){
     const col=Math.floor((px-x)/cell),row=Math.floor((pz-z)/cell);
-    if(col<0||col>=width||row<0||row>=height)return;
-    const i=row*width+col,mass=this.snow[i]*Math.min(1,dt*16);
+    if(col<0||col>=width||row<0||row>=height)return -1;
+    const i=row*width+col;
+    return this.active[i]?i:-1;
+  }
+  wake(car,dt,weather){
+    const speed=Math.abs(car.speed);
+    if(speed<2)return;
+    const s=Math.sin(car.heading),c=Math.cos(car.heading),direction=Math.sign(car.speed);
+    const shove=Math.min(.19,(speed-2)*dt*.08);
+    for(const side of [-1,1]){
+      for(const tail of [1.15,1.55,1.95,2.35]){
+        const px=car.x+side*.84*c-tail*s*direction,pz=car.z+side*.84*s+tail*c*direction;
+        const source=this.indexAt(px,pz);
+        if(source<0||this.snow[source]<.001)continue;
+        for(const reach of [.35,.65,1]){
+          const to=this.indexAt(px+side*reach*c+weather.windX*.025,pz+side*reach*s+weather.windZ*.025);
+          if(to<0||to===source)continue;
+          const moved=this.snow[source]*shove*(1.2-reach);
+          this.snow[source]-=moved;
+          this.snow[to]+=moved;
+        }
+      }
+    }
+  }
+  compact(px,pz,dt,temperature=0){
+    const i=this.indexAt(px,pz);
+    if(i<0)return;
+    const mass=this.snow[i]*Math.min(1,dt*16);
     this.snow[i]-=mass;
+    const previous=this.packed[i];
     this.packed[i]+=mass;
+    if(temperature<0&&previous>.14){
+      const glazed=previous*Math.min(.20,dt*.6*Math.min(2,1+this.slush[i]));
+      this.packed[i]-=glazed;
+      this.ice[i]+=glazed;
+    }
   }
   update(dt,weather){
+    this.temperature=weather.temperature;
     this.elapsed+=dt;
     if(this.elapsed<.2)return false;
     this.elapsed-=.2;
@@ -84,7 +129,7 @@ export class SurfaceState {
     const dx=Math.sign(w.windX),dz=Math.sign(w.windZ),wind=Math.hypot(w.windX,w.windZ);
     const move=Math.min(.34,wind*.024)*dt;
     const xWeight=Math.abs(w.windX)/Math.max(.00001,Math.abs(w.windX)+Math.abs(w.windZ));
-    const snowing=w.mode==='Snow';
+    const snowing=w.mode==='Snow',temperature=w.temperature??(snowing?-3:6);
     this.flow.fill(0);this.drift.fill(0);
     for(const c of this.cells){
       const {i,px,pz,verge,gravel,basin}=c;
@@ -93,21 +138,45 @@ export class SurfaceState {
       this.flow[c.drain]+=runoff;
       const lake=Math.max(0,water-runoff-dt*(verge?.10:gravel?.035:.004)*(w.rainRate>0?.12:1));
       this.water[i]=lake;
-      if(snowing){
-        this.snow[i]+=(.025+w.gust*.06)*dt;
+      if(snowing)this.snow[i]+=(.025+w.gust*.06)*dt;
+      if(this.snow[i]>.001){
         const downwind=roadOffset(px+dx*cell,pz+dz*cell);
-        const sheltered=verge&&Math.abs(downwind)>Math.abs(c.offset);
-        const blown=this.snow[i]*move*(sheltered?.08:1);
-        this.snow[i]-=blown;
-        this.drift[clamp(i+dx,0,length-1)]+=blown*xWeight;
-        this.drift[clamp(i+dz*width,0,length-1)]+=blown*(1-xWeight);
+        const sheltered=Math.abs(c.offset)>6.9&&Math.abs(downwind)>Math.abs(c.offset);
+        const wetWeight=1/(1+this.water[i]*.8);
+        const blown=this.snow[i]*move*wetWeight*(sheltered?.08:1);
+        const toX=i+dx,toZ=i+dz*width;
+        if(dx&&this.active[toX]){
+          this.snow[i]-=blown*xWeight;
+          this.drift[toX]+=blown*xWeight;
+        }
+        if(dz&&this.active[toZ]){
+          this.snow[i]-=blown*(1-xWeight);
+          this.drift[toZ]+=blown*(1-xWeight);
+        }
+        // Small downhill-independent diffusion softens the footprint without
+        // washing away the larger lee-side drifts or packed wheel tracks.
+        const spread=this.snow[i]*.025*dt;
+        for(const neighbor of [i-1,i+1,i-width,i+width]){
+          if(!this.active[neighbor])continue;
+          this.snow[i]-=spread;
+          this.drift[neighbor]+=spread;
+        }
+      }
+      if(snowing){
         const slush=Math.min(this.snow[i],this.water[i]*dt*.18);
         this.snow[i]-=slush;this.water[i]-=slush;this.slush[i]+=2*slush;
-      }else{
+      }
+      if(temperature>0){
+        const iceMelt=Math.min(this.ice[i],temperature*dt*.004);
+        this.ice[i]-=iceMelt;this.water[i]+=iceMelt;
         const melt=Math.min(this.snow[i],dt*.035),packedMelt=Math.min(this.packed[i],dt*.018);
         this.snow[i]-=melt;this.packed[i]-=packedMelt;this.slush[i]+=melt+packedMelt;
         const drainage=Math.min(this.slush[i],dt*.025);
         this.slush[i]-=drainage;this.water[i]+=drainage;
+      }else if(temperature<0){
+        const fraction=Math.min(.12,-temperature*dt*.025);
+        const liquid=this.water[i]*fraction,slush=this.slush[i]*fraction;
+        this.water[i]-=liquid;this.slush[i]-=slush;this.ice[i]+=liquid+slush;
       }
     }
     for(const {i} of this.cells){this.water[i]+=this.flow[i];this.snow[i]+=this.drift[i];}

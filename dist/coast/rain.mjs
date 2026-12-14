@@ -1,3 +1,4 @@
+import {groundSnow} from './road-weather.mjs';
 import {precipitation} from './precipitation.mjs';
 import {cameraViewMatrix,float,normalWorldGeometry,positionWorld,
   mix,materialColor,materialRoughness,smoothstep,uniform,vec2,vec3} from 'three/tsl';
@@ -34,7 +35,7 @@ export function wetSurface(material){
   material.clearcoatRoughnessNode=mix(.26,.055,wet);
   const foliage=material.userData.rainSurface==='foliage';
   const face=foliage?n.y.abs():n.y;
-  const settled=snowPack.mul(smoothstep(.04,.69,face));
+  const settled=(material.userData.ground?groundSnow(snowPack):snowPack).mul(smoothstep(.04,.69,face));
   material.colorNode=mix(material.colorNode,vec3(.73,.82,.91),settled);
   material.roughnessNode=mix(material.roughnessNode,.88,settled);
   material.clearcoatNode=film.mul(float(1).sub(settled));

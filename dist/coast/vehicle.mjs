@@ -82,7 +82,7 @@ export function makeVehicle(A){
     return {x,y,z,qx,qy,qz,qw,heading,...trackPosition(x,z),speed:car.getCurrentSpeedKmHour()/3.6};
   }
   const step=1/60;
-  const local=new Float32Array(4);
+  const local=new Float32Array(5);
   function update(dt,pedal,stick,wetness=0,snow=0,surface){
     accumulator+=Math.min(dt,.1);
     while(accumulator+1e-9>=step){
@@ -102,9 +102,10 @@ export function makeVehicle(A){
           surface.sample(x,z,local);
           const grip=tireGrip(roadOffset(x,z),Math.min(1,local[0]*4+local[3]*2),
             Math.min(1,local[1]*2+local[2]*1.65));
-          car.getWheelInfo(i).set_m_frictionSlip(grip);
+          const ice=Math.min(1,local[4]*4);
+          car.getWheelInfo(i).set_m_frictionSlip(grip+(.075-grip)*ice);
           resistance=Math.min(1,Math.abs(v))*(local[1]*12+local[2]*5+local[3]*9);
-          if(Math.abs(p.speed)>.35)surface.compact(x,z,step);
+          if(Math.abs(p.speed)>.35)surface.compact(x,z,step,surface.temperature);
         }else car.getWheelInfo(i).set_m_frictionSlip(tireGrip(roadOffset(x,z),wetness,snow));
         if(i<2)car.setSteeringValue(-steering,i);
         car.applyEngineForce(i>=2?thrust:0,i);
